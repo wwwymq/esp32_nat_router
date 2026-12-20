@@ -60,7 +60,8 @@ setTimeout(\"location.href = '/'\", 10000);\
 }\
 </script>"
 
-/* AP Settings section - uses %s for: ap_ssid, ap_ip, ap_hostname, ap_dns, ap_mac, ap_en_checked, open_checked, hidden_checked */
+/* AP Settings section - uses %s for: ap_ssid, ap_password, ap_ip, ap_hostname, ap_dns, ap_mac,
+   auth_sel x3, nat_checked, enabled_checked, open_checked, hidden_checked */
 /* ETH_UPLINK builds add an extra %d for ap_channel */
 #if CONFIG_ETH_UPLINK
 #define CONFIG_CHUNK_AP_CHANNEL_ROW \
@@ -73,7 +74,7 @@ setTimeout(\"location.href = '/'\", 10000);\
 <form action='' method='GET'>\
 <table class='form-table'>\
 <tr><td>SSID</td><td><input type='text' name='ap_ssid' value='%s' placeholder='热点名称'/></td></tr>\
-<tr><td>密码</td><td><input type='password' id='ap_pw' name='ap_password' placeholder='留空则保持不变' oninput=\"document.getElementById('ap_op').checked=false;\"/></td></tr>\
+<tr><td>密码</td><td><input type='password' id='ap_pw' name='ap_password' value='%s' placeholder='留空则保持不变' oninput=\"document.getElementById('ap_op').checked=false;\"/></td></tr>\
 <tr><td>AP IP 地址</td><td><input type='text' name='ap_ip_addr' value='%s' placeholder='192.168.4.1'/></td></tr>\
 <tr><td>主机名</td><td><input type='text' name='ap_hostname' value='%s' placeholder='esp32-nat-router' maxlength='32' pattern='[A-Za-z0-9-]*'/></td></tr>\
 <tr><td>DNS 服务器</td><td><input type='text' name='ap_dns' value='%s' placeholder='留空则使用上游 DNS'/></td></tr>\
@@ -126,7 +127,7 @@ setTimeout(\"location.href = '/'\", 10000);\
 #define CONFIG_CHUNK_EAP_FIELDS ""
 #endif
 
-/* STA Settings section - uses %s for: ssid, sta_open checked,
+/* STA Settings section - uses %s for: ssid, sta_password, sta_open checked,
    [if CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT: ent_username, ent_identity,
    eap_method selected x4, ttls_phase2 selected x4, cert_bundle checked, no_time_chk checked,]
    [if WIFI_HAS_5GHZ: band_auto_sel, band_2g_sel, band_5g_sel,]
@@ -136,7 +137,7 @@ setTimeout(\"location.href = '/'\", 10000);\
 <form action='' method='GET'>\
 <table class='form-table'>\
 <tr><td>SSID</td><td><input type='text' name='ssid' value='%s' placeholder='上游 WiFi 名称'/></td></tr>\
-<tr><td>密码</td><td><input type='password' id='sta_pw' name='password' placeholder='留空则保持不变' oninput=\"document.getElementById('sta_op').checked=false;\"/></td></tr>\
+<tr><td>密码</td><td><input type='password' id='sta_pw' name='password' value='%s' placeholder='留空则保持不变' oninput=\"document.getElementById('sta_op').checked=false;\"/></td></tr>\
 <tr><td></td><td><input type='checkbox' id='sta_op' name='sta_open' value='1' %s onchange=\"if(this.checked)document.getElementById('sta_pw').value='';\"> <span style='color:#888;font-size:0.85rem;'>开放网络（无密码）</span></td></tr>\
 " CONFIG_CHUNK_STA_BAND_ROW CONFIG_CHUNK_EAP_FIELDS "\
 <tr><td>MAC 地址</td><td><input type='text' name='sta_mac' value='%s' placeholder='AA:BB:CC:DD:EE:FF'/></td></tr>\

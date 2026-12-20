@@ -2196,9 +2196,17 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     html_escape_to(safe_ssid, sizeof(safe_ssid), prefill_ssid[0] ? prefill_ssid : ssid);
     html_escape_to(safe_ent_username, sizeof(safe_ent_username), ent_username);
     html_escape_to(safe_ent_identity, sizeof(safe_ent_identity), ent_identity);
+    /* Only prefill the saved STA password when the SSID matches the saved one;
+     * an SSID prefilled from the scan page is a new network. */
+    char safe_sta_pw[400] = "";
+    if (!(prefill_ssid[0] && ssid && strcmp(prefill_ssid, ssid) != 0)) {
+        html_escape_to(safe_sta_pw, sizeof(safe_sta_pw), passwd ? passwd : "");
+    }
 #endif
     char safe_ap_ssid[200];
     html_escape_to(safe_ap_ssid, sizeof(safe_ap_ssid), ap_ssid);
+    char safe_ap_pw[400];
+    html_escape_to(safe_ap_pw, sizeof(safe_ap_pw), ap_passwd ? ap_passwd : "");
 
     // Get current AP IP address.  Copy into a stack buffer and free the heap
     // copy now, for the same reason as the escaped strings above.
@@ -2282,7 +2290,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
      * Static rather than on the stack: httpd handles one request at a time and
      * keeps the server task stack small. Placed in PSRAM when available
      * (EXT_RAM_BSS_ATTR expands to nothing without PSRAM). */
-    static EXT_RAM_BSS_ATTR char section[3072];
+    static EXT_RAM_BSS_ATTR char section[4096];
 
     /* --- Begin chunked response --- */
 
@@ -2304,7 +2312,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     const char* auth_sel1 = (ap_authmode == 1) ? "selected" : "";
     const char* auth_sel2 = (ap_authmode == 2) ? "selected" : "";
     snprintf(section, sizeof(section), CONFIG_CHUNK_AP,
-        safe_ap_ssid, ap_ip_str, hostname ? hostname : "", ap_dns ? ap_dns : "", ap_mac_str,
+        safe_ap_ssid, safe_ap_pw, ap_ip_str, hostname ? hostname : "", ap_dns ? ap_dns : "", ap_mac_str,
 #if CONFIG_ETH_UPLINK
         (int)ap_channel,
 #endif
@@ -2321,7 +2329,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
 #else
     /* Chunk 5: STA Settings */
     snprintf(section, sizeof(section), CONFIG_CHUNK_STA,
-        safe_ssid, (strlen(passwd) == 0) ? "checked" : "",
+        safe_ssid, safe_sta_pw, (strlen(passwd) == 0) ? "checked" : "",
 #if WIFI_HAS_5GHZ
         sta_band == STA_BAND_AUTO ? "selected" : "",
         sta_band == STA_BAND_2G ? "selected" : "",
@@ -3653,20 +3661,26 @@ static esp_err_t setup_get_handler(httpd_req_t *req)
      * SEND_CHUNK calls below (a bail-out on a dead client returns immediately). */
     char safe_ap_ssid[200];
     html_escape_to(safe_ap_ssid, sizeof(safe_ap_ssid), ap_ssid);
+    char safe_ap_pw[400];
+    html_escape_to(safe_ap_pw, sizeof(safe_ap_pw), ap_passwd ? ap_passwd : "");
 
-    /* Sized for the worst case once the two escaped SSID fields are fixed-size
-     * stack buffers; Chinese (3-byte UTF-8) labels make the template larger.
-     * Static to keep the httpd task stack small (one request at a time).
-     * Placed in PSRAM when available. */
-    static EXT_RAM_BSS_ATTR char section[2560];
+    /* Sized for the worst case once the escaped SSID/password fields are
+     * fixed-size stack buffers; Chinese (3-byte UTF-8) labels make the
+     * template larger. Static to keep the httpd task stack small (one request
+     * at a time). Placed in PSRAM when available. */
+    static EXT_RAM_BSS_ATTR char section[3072];
 #if CONFIG_ETH_UPLINK
     snprintf(section, sizeof(section), SETUP_CHUNK_FORM,
-        safe_ap_ssid, "", "");
+        safe_ap_ssid, safe_ap_pw, "", "", "");
 #else
     char safe_ssid[200];
     html_escape_to(safe_ssid, sizeof(safe_ssid), prefill_ssid[0] ? prefill_ssid : ssid);
+    char safe_sta_pw[400] = "";
+    if (!(prefill_ssid[0] && ssid && strcmp(prefill_ssid, ssid) != 0)) {
+        html_escape_to(safe_sta_pw, sizeof(safe_sta_pw), passwd ? passwd : "");
+    }
     snprintf(section, sizeof(section), SETUP_CHUNK_FORM,
-        safe_ap_ssid, safe_ssid, (strlen(passwd) == 0) ? "checked" : "");
+        safe_ap_ssid, safe_ap_pw, safe_ssid, safe_sta_pw, (strlen(passwd) == 0) ? "checked" : "");
 #endif
     SEND_CHUNK(req, section, HTTPD_RESP_USE_STRLEN);
 
@@ -3718,8 +3732,9 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
 
                     if (httpd_query_key_value(buf, "vpn_privkey", param, sizeof(param)) == ESP_OK) {
                         preprocess_string(param);
-                        if (param[0] != '\0')
-                            nvs_set_str(nvs, "vpn_privkey", param);
+                        /* Field is prefilled with the current key: an empty
+                         * submission means the user cleared it. */
+                        nvs_set_str(nvs, "vpn_privkey", param);
                     }
                     if (httpd_query_key_value(buf, "vpn_pubkey", param, sizeof(param)) == ESP_OK) {
                         preprocess_string(param);
@@ -3727,8 +3742,7 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
                     }
                     if (httpd_query_key_value(buf, "vpn_psk", param, sizeof(param)) == ESP_OK) {
                         preprocess_string(param);
-                        if (param[0] != '\0')
-                            nvs_set_str(nvs, "vpn_psk", param);
+                        nvs_set_str(nvs, "vpn_psk", param);
                     }
                     if (httpd_query_key_value(buf, "vpn_endpoint", param, sizeof(param)) == ESP_OK) {
                         preprocess_string(param);
@@ -3845,9 +3859,12 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
         vpn_enabled ? "selected" : "", vpn_enabled ? "" : "selected");
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
+    char safe_vpn_priv[256], safe_vpn_psk[256];
+    html_escape_to(safe_vpn_priv, sizeof(safe_vpn_priv), vpn_private_key ? vpn_private_key : "");
+    html_escape_to(safe_vpn_psk, sizeof(safe_vpn_psk), vpn_preshared_key ? vpn_preshared_key : "");
     snprintf(row, VPN_BUF_SIZE,
-        "<tr><td>私钥</td><td><input type='password' name='vpn_privkey' placeholder='%s'/></td></tr>",
-        (vpn_private_key && vpn_private_key[0]) ? "保持不变" : "Base64 格式私钥");
+        "<tr><td>私钥</td><td><input type='password' name='vpn_privkey' value='%s' placeholder='Base64 格式私钥'/></td></tr>",
+        safe_vpn_priv);
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
     snprintf(row, VPN_BUF_SIZE,
@@ -3856,8 +3873,8 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
     snprintf(row, VPN_BUF_SIZE,
-        "<tr><td>预共享密钥</td><td><input type='password' name='vpn_psk' placeholder='%s'/></td></tr>",
-        (vpn_preshared_key && vpn_preshared_key[0]) ? "保持不变" : "可选");
+        "<tr><td>预共享密钥</td><td><input type='password' name='vpn_psk' value='%s' placeholder='可选'/></td></tr>",
+        safe_vpn_psk);
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
     snprintf(row, VPN_BUF_SIZE,

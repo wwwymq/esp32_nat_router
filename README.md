@@ -91,7 +91,7 @@ idf.py -B build_esp32c3 -D SDKCONFIG=sdkconfig.esp32c3 \
 
 ### 变更记录
 
-- 2026-12-21：新增 ESP32-S2 构建目标与 USB LAN 网口（TinyUSB CDC-NCM，独立子网 192.168.5.1/24 + DHCP + NAT），状态页显示 USB LAN IP；修复 TinyUSB 初始化顺序（MAC 字符串被描述符重置覆盖导致 Linux `cdc_ncm` 绑定失败）；Web/SSH 接口绑定放行 USB LAN；S2 默认状态 LED 设为 GPIO15 低有效；扫描页改为分块流式输出，修复 S2 扫描时 500 “Out of memory”；启用板载 2 MB PSRAM（WiFi/lwIP 动态缓冲、Web 静态缓冲、扫描结果优先走 PSRAM），状态页显示内存占用（空闲/总量/百分比），主页状态每 3 秒自动刷新。
+- 2026-12-21：新增 ESP32-S2 构建目标与 USB LAN 网口（TinyUSB CDC-NCM，独立子网 192.168.5.1/24 + DHCP + NAT），状态页显示 USB LAN IP；修复 TinyUSB 初始化顺序（MAC 字符串被描述符重置覆盖导致 Linux `cdc_ncm` 绑定失败）；Web/SSH 接口绑定放行 USB LAN；S2 默认状态 LED 设为 GPIO15 低有效；扫描页改为分块流式输出，修复 S2 扫描时 500 “Out of memory”；启用板载 2 MB PSRAM（WiFi/lwIP 动态缓冲、Web 静态缓冲、扫描结果优先走 PSRAM），状态页显示内存占用（空闲/总量/百分比），主页状态每 3 秒自动刷新；配置/快速开始/VPN 页面的密码与密钥输入框回填当前值（STA 密码仅在 SSID 与已保存一致时回填，扫描预填新 SSID 时留空），VPN 密钥清空可保存。
 - 2026-12-20：移除 PCAP、OLED、WS2812 灯带、mDNS、IPv6；默认关闭 MQTT HA 与 WPA2-Enterprise；WiFi 缓冲与 httpd 栈收紧；扫描排序与最强 BSSID 连接；7 个页面完成移动端响应式适配并修复畸形属性。
 
 ## ESP32-S2 分支与 USB LAN 网口

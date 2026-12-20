@@ -48,18 +48,18 @@ setTimeout(\"location.href = '/'\", 10000);\
 }\
 </script>"
 
-/* Setup form - uses: safe_ap_ssid, safe_ssid, sta_open checked */
+/* Setup form - uses: safe_ap_ssid, safe_ap_pw, safe_ssid, safe_sta_pw, sta_open checked */
 #define SETUP_CHUNK_FORM "\
 <form action='/setup' method='GET'>\
 <h2>热点设置</h2>\
 <table class='form-table'>\
 <tr><td>SSID</td><td><input type='text' name='ap_ssid' value='%s' placeholder='热点名称'/></td></tr>\
-<tr><td>密码</td><td><input type='password' name='ap_password' placeholder='留空则保持不变'/></td></tr>\
+<tr><td>密码</td><td><input type='password' name='ap_password' value='%s' placeholder='留空则保持不变'/></td></tr>\
 </table>\
 <h2>上游网络（互联网）</h2>\
 <table class='form-table'>\
 <tr><td>SSID</td><td><input type='text' name='ssid' value='%s' placeholder='WiFi 网络名称'/></td></tr>\
-<tr><td>密码</td><td><input type='password' id='sta_pw' name='password' placeholder='留空则保持不变' oninput=\"document.getElementById('sta_op').checked=false;\"/></td></tr>\
+<tr><td>密码</td><td><input type='password' id='sta_pw' name='password' value='%s' placeholder='留空则保持不变' oninput=\"document.getElementById('sta_op').checked=false;\"/></td></tr>\
 <tr><td></td><td><input type='checkbox' id='sta_op' name='sta_open' value='1' %s onchange=\"if(this.checked)document.getElementById('sta_pw').value='';\"> <span style='color:#888;font-size:0.85rem;'>开放网络（无密码）</span></td></tr>\
 <tr><td></td><td><input type='submit' value='保存并重启' class='ok-button'/></td></tr>\
 </table>\
