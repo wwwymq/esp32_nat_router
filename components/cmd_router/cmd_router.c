@@ -3612,6 +3612,7 @@ static int scan_cmd(int argc, char **argv)
 
     if (err == ESP_OK) {
         esp_wifi_scan_get_ap_num(&ap_count);
+        if (ap_count > 32) ap_count = 32;
         if (ap_count > 0) {
             ap_list = malloc(sizeof(wifi_ap_record_t) * ap_count);
             if (ap_list != NULL) {

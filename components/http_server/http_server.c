@@ -3241,32 +3241,49 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
         }
     }
 
-    /* Build the table header with optional Connect column */
-    char header_extra[64] = "";
-    if (can_connect) {
-        strcpy(header_extra, "<th>操作</th>");
-    }
+    /* Stream the page in chunks instead of allocating one ~12 KB buffer:
+     * while a background scan is running the S2 heap is too small/fragmented
+     * for that, which used to fail with HTTP 500 "Out of memory". */
+    esp_err_t send_rc = ESP_OK;
+    char num[12];
+    char row[1024];
+    char connect_cell[256];
 
-    /* Build scan results HTML (static: httpd handles one request at a time and
-     * this 4 KB buffer is the largest stack frame in the server) */
-    static char scan_html[4096];
-    scan_html[0] = '\0';
-    int html_offset = 0;
+#define SCAN_SEND(...) \
+    do { \
+        if (httpd_resp_send_chunk(req, __VA_ARGS__) != ESP_OK) { \
+            send_rc = ESP_FAIL; \
+            goto cleanup; \
+        } \
+    } while (0)
+
+    SCAN_SEND(SCAN_CHUNK_HEAD_A, HTTPD_RESP_USE_STRLEN);
+    snprintf(num, sizeof(num), "%d", refresh_time);
+    SCAN_SEND(num, HTTPD_RESP_USE_STRLEN);
+    SCAN_SEND(SCAN_CHUNK_HEAD_B, HTTPD_RESP_USE_STRLEN);
+    snprintf(num, sizeof(num), "%d", (int)(total_count ? total_count : ap_count));
+    SCAN_SEND(num, HTTPD_RESP_USE_STRLEN);
+    SCAN_SEND(SCAN_CHUNK_HEAD_C, HTTPD_RESP_USE_STRLEN);
+    if (can_connect) {
+        SCAN_SEND("<th>操作</th>", HTTPD_RESP_USE_STRLEN);
+    }
+    SCAN_SEND(SCAN_CHUNK_HEAD_D, HTTPD_RESP_USE_STRLEN);
 
     if (ap_count == 0) {
         if (scan_in_progress) {
-            snprintf(scan_html, sizeof(scan_html),
+            snprintf(row, sizeof(row),
                 "<tr><td colspan='%d' style='text-align:center; color:#00d9ff;'>"
                 "<span style='display:inline-block; animation: pulse 1s infinite;'>📡 扫描中...</span>"
                 "</td></tr>",
                 can_connect ? 5 : 4);
         } else {
-            snprintf(scan_html, sizeof(scan_html),
+            snprintf(row, sizeof(row),
                 "<tr><td colspan='%d' style='text-align:center; color:#888;'>未发现网络</td></tr>",
                 can_connect ? 5 : 4);
         }
+        SCAN_SEND(row, HTTPD_RESP_USE_STRLEN);
     } else {
-        for (int i = 0; i < display_count && html_offset < (int)(sizeof(scan_html) - 512); i++) {
+        for (int i = 0; i < display_count; i++) {
             /* Determine signal strength and build visual bars */
             const char *signal_class;
             int rssi = ap_list[i].rssi;
@@ -3290,13 +3307,14 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
             }
 
             /* HTML-escape SSID for display */
+            const char *ssid_disp = "(未知)";
             char *safe_ssid = html_escape((const char *)ap_list[i].ssid);
-            if (safe_ssid == NULL) {
-                safe_ssid = strdup("(未知)");
+            if (safe_ssid != NULL) {
+                ssid_disp = safe_ssid;
             }
 
             /* Build connect button if allowed */
-            char connect_cell[256] = "";
+            connect_cell[0] = '\0';
             if (can_connect) {
                 char encoded_ssid[128];
                 url_encode((const char *)ap_list[i].ssid, encoded_ssid, sizeof(encoded_ssid));
@@ -3333,45 +3351,40 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
             snprintf(ch_info, sizeof(ch_info), "%d", ap_list[i].primary);
 #endif
 
-            html_offset += snprintf(scan_html + html_offset, sizeof(scan_html) - html_offset,
+            snprintf(row, sizeof(row),
                 "<tr>"
                 "<td class='wrap'>%s</td>"
                 "<td style='white-space:nowrap;'>%s<span style='color:#888;font-size:0.8rem;margin-left:0.5em;'>%d dBm</span></td>"
                 "<td>%s</td>"
-                "<td>%s</td>"
-                "%s"
-                "</tr>",
-                safe_ssid,
+                "<td>%s</td>",
+                ssid_disp,
                 signal_bars_html, rssi,
                 ch_info,
-                web_auth_mode_to_str(ap_list[i].authmode),
-                connect_cell
-            );
-
+                web_auth_mode_to_str(ap_list[i].authmode));
+            /* Free before SEND: a bail-out returns immediately and would leak. */
             free(safe_ssid);
+            SCAN_SEND(row, HTTPD_RESP_USE_STRLEN);
+            if (can_connect) {
+                SCAN_SEND(connect_cell, HTTPD_RESP_USE_STRLEN);
+            }
+            SCAN_SEND("</tr>", HTTPD_RESP_USE_STRLEN);
         }
     }
 
+    SCAN_SEND(SCAN_CHUNK_TAIL, HTTPD_RESP_USE_STRLEN);
+
+cleanup:
+#undef SCAN_SEND
     if (ap_list != NULL) {
         free(ap_list);
     }
 
-    /* Build the page */
-    const char* scan_page_template = SCAN_PAGE;
-    int page_len = strlen(scan_page_template) + strlen(header_extra) + strlen(scan_html) + 128;
-    char* scan_page = malloc(page_len);
-
-    if (scan_page == NULL) {
-        ESP_LOGE(TAG, "Failed to allocate memory for scan page");
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
-        return ESP_ERR_NO_MEM;
+    if (send_rc != ESP_OK) {
+        return ESP_FAIL;
     }
-
-    snprintf(scan_page, page_len, scan_page_template, refresh_time, (int)(total_count ? total_count : ap_count), header_extra, scan_html);
-
-    httpd_resp_send(req, scan_page, strlen(scan_page));
-    free(scan_page);
-
+    if (httpd_resp_send_chunk(req, NULL, 0) != ESP_OK) {
+        return ESP_FAIL;
+    }
     return ESP_OK;
 }
 
