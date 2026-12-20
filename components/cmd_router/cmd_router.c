@@ -1034,9 +1034,9 @@ static int web_ui_cmd(int argc, char **argv)
         printf("  web_ui disable                    - Disable web interface (after reboot)\n");
         printf("  web_ui port <port>                - Set web server port (after reboot)\n");
 #if CONFIG_ETH_UPLINK
-        printf("  web_ui bind <ap|eth|vpn|all>      - Set allowed interfaces (takes effect immediately)\n");
+        printf("  web_ui bind <ap|eth|vpn|usb|all>  - Set allowed interfaces (takes effect immediately)\n");
 #else
-        printf("  web_ui bind <ap|sta|vpn|all>      - Set allowed interfaces (takes effect immediately)\n");
+        printf("  web_ui bind <ap|sta|vpn|usb|all>  - Set allowed interfaces (takes effect immediately)\n");
 #endif
         if (lock != NULL) free(lock);
         return 0;
@@ -1082,11 +1082,11 @@ static int web_ui_cmd(int argc, char **argv)
             fmt_web_bind(web_ui_get_bind(), bind_str);
             printf("Current web UI bind: %s\n", bind_str);
 #if CONFIG_ETH_UPLINK
-            printf("Usage: web_ui bind <ap|eth|vpn|all>\n");
-            printf("  Interfaces may be comma-separated: web_ui bind ap,eth\n");
+            printf("Usage: web_ui bind <ap|eth|vpn|usb|all>\n");
+            printf("  Interfaces may be comma-separated: web_ui bind ap,usb\n");
 #else
-            printf("Usage: web_ui bind <ap|sta|vpn|all>\n");
-            printf("  Interfaces may be comma-separated: web_ui bind ap,sta\n");
+            printf("Usage: web_ui bind <ap|sta|vpn|usb|all>\n");
+            printf("  Interfaces may be comma-separated: web_ui bind ap,usb\n");
 #endif
             return 0;
         }
@@ -1095,7 +1095,7 @@ static int web_ui_cmd(int argc, char **argv)
         char arg[64];
         strlcpy(arg, argv[2], sizeof(arg));
         if (strcmp(arg, "all") == 0) {
-            bind = RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN;
+            bind = RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN | RC_BIND_USB;
         } else {
             char *tok = strtok(arg, ",");
             while (tok) {
@@ -1106,11 +1106,12 @@ static int web_ui_cmd(int argc, char **argv)
                 else if (strcmp(tok, "sta") == 0 || strcmp(tok, "STA") == 0) bind |= RC_BIND_STA;
 #endif
                 else if (strcmp(tok, "vpn") == 0 || strcmp(tok, "VPN") == 0) bind |= RC_BIND_VPN;
+                else if (strcmp(tok, "usb") == 0 || strcmp(tok, "USB") == 0) bind |= RC_BIND_USB;
                 else {
 #if CONFIG_ETH_UPLINK
-                    printf("Unknown interface '%s' (valid: ap, eth, vpn, all)\n", tok);
+                    printf("Unknown interface '%s' (valid: ap, eth, vpn, usb, all)\n", tok);
 #else
-                    printf("Unknown interface '%s' (valid: ap, sta, vpn, all)\n", tok);
+                    printf("Unknown interface '%s' (valid: ap, sta, vpn, usb, all)\n", tok);
 #endif
                     return 1;
                 }
@@ -1144,10 +1145,10 @@ static void register_web_ui(void)
                 "  web_ui disable                 - Disable web interface (after reboot)\n"
                 "  web_ui port <port>             - Set web server port (after reboot)\n"
 #if CONFIG_ETH_UPLINK
-                "  web_ui bind <ap|eth|vpn|all>   - Set allowed interfaces (immediate)",
+                "  web_ui bind <ap|eth|vpn|usb|all> - Set allowed interfaces (immediate)",
         .hint = " <enable|disable|port|bind>",
 #else
-                "  web_ui bind <ap|sta|vpn|all>   - Set allowed interfaces (immediate)",
+                "  web_ui bind <ap|sta|vpn|usb|all> - Set allowed interfaces (immediate)",
         .hint = " <enable|disable|port|bind>",
 #endif
         .func = &web_ui_cmd,

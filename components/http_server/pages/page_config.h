@@ -342,8 +342,14 @@ r.readAsText(f);\
 </script>\
 "
 
-/* Danger Zone section - uses %s for: web_bind_ap_chk, web_bind_sta_chk, web_bind_vpn_chk.
+/* Danger Zone section - uses %s for: web_bind_ap_chk, web_bind_sta_chk, web_bind_vpn_chk,
+   [web_bind_usb_chk when CONFIG_USB_LAN_ENABLE].
  * ETH_UPLINK variant labels the uplink checkbox "ETH" instead of "STA". */
+#if CONFIG_USB_LAN_ENABLE
+#define CONFIG_CHUNK_DANGER_USB_BIND "<label style='color:#666;'><input type='checkbox' name='web_bind_usb' value='1' %s> USB</label>"
+#else
+#define CONFIG_CHUNK_DANGER_USB_BIND ""
+#endif
 #define CONFIG_CHUNK_DANGER_COMMON_HEAD "\
 <div style='margin-top: 2rem; padding: 1rem; background: #fff3cd; border: 2px solid #ff9800; border-radius: 8px;'>\
 <h2 style='color: #ff6b00; margin-bottom: 0.5rem;'>&#x26A0; 危险操作区</h2>\
@@ -356,7 +362,8 @@ r.readAsText(f);\
 <label style='margin-right:0.8rem;color:#666;'><input type='checkbox' name='web_bind_ap' value='1' %s> AP</label>"
 
 #define CONFIG_CHUNK_DANGER_COMMON_TAIL "\
-<label style='color:#666;'><input type='checkbox' name='web_bind_vpn' value='1' %s> VPN</label>\
+<label style='margin-right:0.8rem;color:#666;'><input type='checkbox' name='web_bind_vpn' value='1' %s> VPN</label>\
+" CONFIG_CHUNK_DANGER_USB_BIND "\
 </td></tr>\
 <tr><td></td><td><input type='submit' value='保存' class='red-button' onclick='return confirm(\"限制访问可能导致你无法再访问后台。确定继续吗？\");'/></td></tr>\
 </table>\

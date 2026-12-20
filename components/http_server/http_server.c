@@ -134,9 +134,16 @@ static const char *get_client_ip(httpd_req_t *req, char *buf, size_t buf_len)
     return buf;
 }
 
-/* Web UI interface access bitmask (RC_BIND_AP, RC_BIND_STA, RC_BIND_VPN).
- * Loaded from NVS in start_webserver(). Default: all interfaces allowed. */
-static uint8_t s_web_bind = RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN;
+/* Web UI interface access bitmask (RC_BIND_AP, RC_BIND_STA, RC_BIND_VPN,
+ * RC_BIND_USB).  Loaded from NVS in start_webserver().  Default: all
+ * interfaces allowed (including the USB LAN port on boards that have one). */
+#define WEB_BIND_MASK (RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN | RC_BIND_USB)
+#if CONFIG_USB_LAN_ENABLE
+#define WEB_BIND_DEFAULT WEB_BIND_MASK
+#else
+#define WEB_BIND_DEFAULT (RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN)
+#endif
+static uint8_t s_web_bind = WEB_BIND_DEFAULT;
 
 /* Check whether an incoming HTTP connection is allowed based on which
  * network interface it arrived on.  Called by esp_http_server before any
@@ -183,9 +190,8 @@ static esp_err_t http_open_fn(httpd_handle_t hd, int sockfd)
     if (on_sta && (s_web_bind & RC_BIND_STA)) allowed = true;
     if (on_vpn && (s_web_bind & RC_BIND_VPN)) allowed = true;
 #if CONFIG_USB_LAN_ENABLE
-    /* The USB LAN port is a local management interface like the AP: it
-     * follows the AP access policy (RC_BIND_AP). */
-    if (usb_lan_is_local_ip(local_ip) && (s_web_bind & RC_BIND_AP)) allowed = true;
+    /* The USB LAN port has its own bind bit (default on). */
+    if (usb_lan_is_local_ip(local_ip) && (s_web_bind & RC_BIND_USB)) allowed = true;
 #endif
 
     /* An unknown local address used to be allowed through, which turned the
@@ -1707,9 +1713,10 @@ uint8_t web_ui_get_bind(void)
 void web_ui_set_bind(uint8_t bind)
 {
     if (bind == 0) bind = RC_BIND_AP;  /* must keep at least one */
-    s_web_bind = bind & (RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN);
+    s_web_bind = bind & WEB_BIND_MASK;
     set_config_param_int("web_bind", (int32_t)s_web_bind);
-    char buf[20] = "";
+    set_config_param_int("web_bind_ver", 2);  /* records that USB bit is meaningful */
+    char buf[32] = "";
     if (s_web_bind & RC_BIND_AP)  strcat(buf, "AP ");
 #if CONFIG_ETH_UPLINK
     if (s_web_bind & RC_BIND_STA) strcat(buf, "ETH ");
@@ -1717,6 +1724,7 @@ void web_ui_set_bind(uint8_t bind)
     if (s_web_bind & RC_BIND_STA) strcat(buf, "STA ");
 #endif
     if (s_web_bind & RC_BIND_VPN) strcat(buf, "VPN ");
+    if (s_web_bind & RC_BIND_USB) strcat(buf, "USB ");
     ESP_LOGI(TAG, "Web UI bind set to: %s", buf);
 }
 
@@ -1778,6 +1786,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
                 if (httpd_query_key_value(buf, "web_bind_ap",  param1, sizeof(param1)) == ESP_OK) bind |= RC_BIND_AP;
                 if (httpd_query_key_value(buf, "web_bind_sta", param1, sizeof(param1)) == ESP_OK) bind |= RC_BIND_STA;
                 if (httpd_query_key_value(buf, "web_bind_vpn", param1, sizeof(param1)) == ESP_OK) bind |= RC_BIND_VPN;
+                if (httpd_query_key_value(buf, "web_bind_usb", param1, sizeof(param1)) == ESP_OK) bind |= RC_BIND_USB;
                 if (bind == 0) bind = RC_BIND_AP;
                 web_ui_set_bind(bind);
                 ESP_LOGI(TAG, "Web UI bind interfaces updated via web");
@@ -2429,11 +2438,15 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     /* Chunk 9c: Danger Zone (web bind + disable interface).
      * Uses its own buffer — CONFIG_CHUNK_DANGER exceeds the shared section[2048]. */
     {
-        static EXT_RAM_BSS_ATTR char danger[2560];
+        static EXT_RAM_BSS_ATTR char danger[3072];
         snprintf(danger, sizeof(danger), CONFIG_CHUNK_DANGER,
             (s_web_bind & RC_BIND_AP)  ? "checked" : "",
             (s_web_bind & RC_BIND_STA) ? "checked" : "",
-            (s_web_bind & RC_BIND_VPN) ? "checked" : "");
+            (s_web_bind & RC_BIND_VPN) ? "checked" : ""
+#if CONFIG_USB_LAN_ENABLE
+            , (s_web_bind & RC_BIND_USB) ? "checked" : ""
+#endif
+        );
         SEND_CHUNK(req, danger, HTTPD_RESP_USE_STRLEN);
     }
 
@@ -3972,9 +3985,17 @@ httpd_handle_t start_webserver(uint16_t port)
 
     /* Load web UI interface bind mask from NVS */
     {
-        int bind_val = (int)(RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN);
+        int bind_val = (int)WEB_BIND_DEFAULT;
         get_config_param_int("web_bind", &bind_val);
-        s_web_bind = (uint8_t)(bind_val & (RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN));
+        int bind_ver = 0;
+        bool have_ver = (get_config_param_int("web_bind_ver", &bind_ver) == ESP_OK && bind_ver >= 2);
+        (void)have_ver;
+#if CONFIG_USB_LAN_ENABLE
+        /* Configs saved before USB had its own checkbox followed the AP bit;
+         * keep USB web access on by default until the user saves a choice. */
+        if (!have_ver) bind_val |= RC_BIND_USB;
+#endif
+        s_web_bind = (uint8_t)(bind_val & WEB_BIND_MASK);
         if (s_web_bind == 0) s_web_bind = RC_BIND_AP;
     }
 
