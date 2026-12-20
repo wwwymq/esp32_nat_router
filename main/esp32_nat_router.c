@@ -21,6 +21,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_console.h"
+#include "esp_heap_caps.h"
 #include "esp_vfs_dev.h"
 #include "driver/gpio.h"
 #include "driver/uart.h"
@@ -625,7 +626,15 @@ static void wifi_connect_best_bssid(void)
     }
     if (ap_count > 32) ap_count = 32;
 
-    wifi_ap_record_t *ap_list = malloc(sizeof(wifi_ap_record_t) * ap_count);
+#if CONFIG_SPIRAM
+    wifi_ap_record_t *ap_list = heap_caps_malloc(sizeof(wifi_ap_record_t) * ap_count,
+                                                 MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+    wifi_ap_record_t *ap_list = NULL;
+#endif
+    if (ap_list == NULL) {
+        ap_list = malloc(sizeof(wifi_ap_record_t) * ap_count);
+    }
     if (ap_list == NULL) {
         sta_connect_any_bssid();
         return;

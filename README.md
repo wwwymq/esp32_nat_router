@@ -91,7 +91,7 @@ idf.py -B build_esp32c3 -D SDKCONFIG=sdkconfig.esp32c3 \
 
 ### 变更记录
 
-- 2026-12-21：新增 ESP32-S2 构建目标与 USB LAN 网口（TinyUSB CDC-NCM，独立子网 192.168.5.1/24 + DHCP + NAT），状态页显示 USB LAN IP；修复 TinyUSB 初始化顺序（MAC 字符串被描述符重置覆盖导致 Linux `cdc_ncm` 绑定失败）；Web/SSH 接口绑定放行 USB LAN；S2 默认状态 LED 设为 GPIO15 低有效；扫描页改为分块流式输出，修复 S2 扫描时 500 “Out of memory”。
+- 2026-12-21：新增 ESP32-S2 构建目标与 USB LAN 网口（TinyUSB CDC-NCM，独立子网 192.168.5.1/24 + DHCP + NAT），状态页显示 USB LAN IP；修复 TinyUSB 初始化顺序（MAC 字符串被描述符重置覆盖导致 Linux `cdc_ncm` 绑定失败）；Web/SSH 接口绑定放行 USB LAN；S2 默认状态 LED 设为 GPIO15 低有效；扫描页改为分块流式输出，修复 S2 扫描时 500 “Out of memory”；启用板载 2 MB PSRAM（WiFi/lwIP 动态缓冲、Web 静态缓冲、扫描结果优先走 PSRAM），状态页显示内存占用。
 - 2026-12-20：移除 PCAP、OLED、WS2812 灯带、mDNS、IPv6；默认关闭 MQTT HA 与 WPA2-Enterprise；WiFi 缓冲与 httpd 栈收紧；扫描排序与最强 BSSID 连接；7 个页面完成移动端响应式适配并修复畸形属性。
 
 ## ESP32-S2 分支与 USB LAN 网口
@@ -111,7 +111,8 @@ idf.py -B build_esp32c3 -D SDKCONFIG=sdkconfig.esp32c3 \
 - **OTA 升级**：可通过 USB LAN 的 Web UI 上传固件，也可用 AP 口（`http://192.168.4.1/api/ota-upload`）上传，例如：
   `curl --interface wlp1s0 --data-binary @build_esp32s2/esp32_nat_router.bin -H "Content-Type: application/octet-stream" http://192.168.4.1/api/ota-upload`
 - **串口控制台**：USB 口被网卡占用后，控制台自动改到 **UART0**（GPIO43 TX / GPIO44 RX，115200 8N1），见 `sdkconfig.defaults.esp32s2`；烧录仍可用 ROM USB 下载模式或 UART0。
-- **资源占用**：S2 固件约 1.07 MB（OTA 槽余量 32%），链接后 DIRAM 静态占用约 97.6%，运行时堆约 140 KB。NCM 的 NTB 静态缓冲已从默认 3×3200 缩减为 2×2048 字节/方向（Linux 要求的最小值），以适配 S2 的 320 KB SRAM。
+- **PSRAM 利用**（板载芯片为 ESP32-S2FNR2，4 MB Flash + 2 MB PSRAM）：`sdkconfig.defaults.esp32s2` 已开启 `CONFIG_SPIRAM=y`（Quad，40 MHz，`SPIRAM_USE_MALLOC`）。WiFi/lwIP 动态缓冲优先分配到 PSRAM（`SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y`），大于 4 KB 的 `malloc` 默认走 PSRAM（`SPIRAM_MALLOC_ALWAYSINTERNAL=4096`），内部 RAM 预留 32 KB 给 DMA/任务栈（`SPIRAM_MALLOC_RESERVE_INTERNAL=32768`）；Web 服务器的 8 KB 静态页面缓冲放入 PSRAM 的 `.ext_ram.bss`（`EXT_RAM_BSS_ATTR`），WiFi 扫描结果缓冲也优先从 PSRAM 分配。状态页新增「内存」一行显示内部 RAM 与 PSRAM 空闲量。
+- **资源占用**：S2 固件约 1.08 MB（OTA 槽余量 31%），链接后 DIRAM 静态占用约 84.7%，运行时内部 RAM 空闲约 47 KB（另有 32 KB 保留池）、PSRAM 空闲约 1.9 MB。NCM 的 NTB 静态缓冲已从默认 3×3200 缩减为 2×2048 字节/方向（Linux 要求的最小值），以适配 S2 的 320 KB SRAM。
 - **说明**：esp_tinyusb 固定使用 3.0.1 的 **NCM** 模式；该版本的 ECM/RNDIS 模式默认描述符缺少网络接口、且未编译 `tinyusb_net.c`，暂不可用。
 
 构建方式（ESP-IDF v5.5.1）：

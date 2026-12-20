@@ -31,6 +31,8 @@
 //#include "protocol_examples_common.h"
 
 #include <esp_http_server.h>
+#include "esp_attr.h"
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -1441,6 +1443,19 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 #endif
 
+#if CONFIG_SPIRAM
+    /* Heap / PSRAM usage (ESP32-S2 with PSRAM) */
+    {
+        unsigned int int_free = (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+        unsigned int ps_free  = (unsigned int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+        unsigned int ps_total = (unsigned int)heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+        snprintf(row, sizeof(row),
+                 "<tr><td>内存：</td><td>内部空闲 %u KB / PSRAM 空闲 %u KB（共 %u KB）</td></tr>",
+                 int_free / 1024, ps_free / 1024, ps_total / 1024);
+        SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
+    }
+#endif
+
     /* Stream VPN status row */
     if (vpn_enabled) {
         if (vpn_is_connected()) {
@@ -2152,8 +2167,9 @@ static esp_err_t config_get_handler(httpd_req_t *req)
      * (STA settings): its worst case is ~2890 bytes once the escaped SSID /
      * enterprise identity fields are accounted for as fixed-size stack buffers.
      * Static rather than on the stack: httpd handles one request at a time and
-     * keeps the server task stack small. */
-    static char section[3072];
+     * keeps the server task stack small. Placed in PSRAM when available
+     * (EXT_RAM_BSS_ATTR expands to nothing without PSRAM). */
+    static EXT_RAM_BSS_ATTR char section[3072];
 
     /* --- Begin chunked response --- */
 
@@ -2285,7 +2301,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     /* Chunk 9c: Danger Zone (web bind + disable interface).
      * Uses its own buffer — CONFIG_CHUNK_DANGER exceeds the shared section[2048]. */
     {
-        static char danger[2560];
+        static EXT_RAM_BSS_ATTR char danger[2560];
         snprintf(danger, sizeof(danger), CONFIG_CHUNK_DANGER,
             (s_web_bind & RC_BIND_AP)  ? "checked" : "",
             (s_web_bind & RC_BIND_STA) ? "checked" : "",
@@ -3209,7 +3225,16 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
          * than we display so sorting by RSSI still keeps the best networks. */
         total_count = ap_count;
         if (ap_count > 32) ap_count = 32;
-        ap_list = malloc(sizeof(wifi_ap_record_t) * ap_count);
+        /* Prefer PSRAM: keeps the scan result buffer off the small internal heap. */
+#if CONFIG_SPIRAM
+        ap_list = heap_caps_malloc(sizeof(wifi_ap_record_t) * ap_count,
+                                   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+        ap_list = NULL;
+#endif
+        if (ap_list == NULL) {
+            ap_list = malloc(sizeof(wifi_ap_record_t) * ap_count);
+        }
         if (ap_list != NULL) {
             if (esp_wifi_scan_get_ap_records(&ap_count, ap_list) == ESP_OK && ap_count > 0) {
                 qsort(ap_list, ap_count, sizeof(wifi_ap_record_t), cmp_ap_rssi_desc);
@@ -3518,8 +3543,9 @@ static esp_err_t setup_get_handler(httpd_req_t *req)
 
     /* Sized for the worst case once the two escaped SSID fields are fixed-size
      * stack buffers; Chinese (3-byte UTF-8) labels make the template larger.
-     * Static to keep the httpd task stack small (one request at a time). */
-    static char section[2560];
+     * Static to keep the httpd task stack small (one request at a time).
+     * Placed in PSRAM when available. */
+    static EXT_RAM_BSS_ATTR char section[2560];
 #if CONFIG_ETH_UPLINK
     snprintf(section, sizeof(section), SETUP_CHUNK_FORM,
         safe_ap_ssid, "", "");

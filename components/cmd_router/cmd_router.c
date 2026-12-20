@@ -15,6 +15,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_console.h"
+#include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "esp_sleep.h"
 #include "spi_flash_mmap.h"
@@ -3614,7 +3615,15 @@ static int scan_cmd(int argc, char **argv)
         esp_wifi_scan_get_ap_num(&ap_count);
         if (ap_count > 32) ap_count = 32;
         if (ap_count > 0) {
-            ap_list = malloc(sizeof(wifi_ap_record_t) * ap_count);
+#if CONFIG_SPIRAM
+            ap_list = heap_caps_malloc(sizeof(wifi_ap_record_t) * ap_count,
+                                       MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+            ap_list = NULL;
+#endif
+            if (ap_list == NULL) {
+                ap_list = malloc(sizeof(wifi_ap_record_t) * ap_count);
+            }
             if (ap_list != NULL) {
                 if (esp_wifi_scan_get_ap_records(&ap_count, ap_list) == ESP_OK) {
                     qsort(ap_list, ap_count, sizeof(wifi_ap_record_t), cmp_scan_rssi_desc);
