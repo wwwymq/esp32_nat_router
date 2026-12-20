@@ -1221,6 +1221,119 @@ static const httpd_uri_t favicon_uri = {
     .user_ctx  = NULL
 };
 
+#if CONFIG_SPIRAM
+/* "内部空闲 x / y KB（p%） / PSRAM 空闲 x / y KB（p%）" */
+static void format_mem_status(char *buf, size_t len)
+{
+    unsigned int int_free  = (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    unsigned int int_total = (unsigned int)heap_caps_get_total_size(MALLOC_CAP_INTERNAL);
+    unsigned int ps_free   = (unsigned int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    unsigned int ps_total  = (unsigned int)heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+    unsigned int int_pct = int_total ? (int_free * 100u / int_total) : 0u;
+    unsigned int ps_pct  = ps_total ? (ps_free * 100u / ps_total) : 0u;
+    snprintf(buf, len,
+             "内部空闲 %u / %u KB（%u%%） / PSRAM 空闲 %u / %u KB（%u%%）",
+             int_free / 1024, int_total / 1024, int_pct,
+             ps_free / 1024, ps_total / 1024, ps_pct);
+}
+#endif
+
+/* GET /api/status - live values for the index status table (polled by JS).
+ * JSON is assembled on the stack; no heap allocation. */
+static esp_err_t status_get_handler(httpd_req_t *req)
+{
+    char uplink[64];
+#if CONFIG_ETH_UPLINK
+    snprintf(uplink, sizeof(uplink), "%s", ap_connect ? "以太网已连接" : "以太网未连接");
+#else
+    if (ap_connect) {
+        wifi_ap_record_t ap_info;
+        if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
+            snprintf(uplink, sizeof(uplink), "已连接（%d dBm）", ap_info.rssi);
+        } else {
+            snprintf(uplink, sizeof(uplink), "已连接");
+        }
+    } else {
+        snprintf(uplink, sizeof(uplink), "未连接");
+    }
+#endif
+
+    char sta_ip[16];
+    if (ap_connect) {
+        esp_ip4_addr_t addr;
+        addr.addr = my_ip;
+        snprintf(sta_ip, sizeof(sta_ip), IPSTR, IP2STR(&addr));
+    } else {
+        snprintf(sta_ip, sizeof(sta_ip), "N/A");
+    }
+
+    const char *vpn_text = NULL;
+    const char *vpn_color = NULL;
+    if (vpn_enabled) {
+        if (vpn_is_connected()) {
+            vpn_text = "已连接"; vpn_color = "#4caf50";
+        } else if (vpn_connected) {
+            vpn_text = "等待握手"; vpn_color = "#ffc107";
+        } else {
+            vpn_text = "未连接"; vpn_color = "#f44336";
+        }
+    }
+
+    char sent_buf[16], recv_buf[16];
+    format_bytes_human(get_sta_bytes_sent(), sent_buf, sizeof(sent_buf));
+    format_bytes_human(get_sta_bytes_received(), recv_buf, sizeof(recv_buf));
+    char traffic[96];
+    snprintf(traffic, sizeof(traffic), "已发送 %s / 已接收 %s", sent_buf, recv_buf);
+
+    char uptime_str[32], boot_time_str[32], uptime[80];
+    format_uptime(get_uptime_seconds(), uptime_str, sizeof(uptime_str));
+    format_boot_time(boot_time_str, sizeof(boot_time_str));
+    snprintf(uptime, sizeof(uptime), "%s（自 %s 起）", uptime_str, boot_time_str);
+
+    if (!ap_disabled) resync_connect_count();
+
+#if CONFIG_SPIRAM
+    char mem[128];
+    format_mem_status(mem, sizeof(mem));
+#endif
+
+    char json[768];
+    int n = snprintf(json, sizeof(json),
+                     "{\"clients\":%d,\"uplink\":\"%s\",\"sta_ip\":\"%s\"",
+                     ap_disabled ? 0 : connect_count, uplink, sta_ip);
+    if (n < 0) n = 0;
+#if CONFIG_USB_LAN_ENABLE
+    if (n < (int)sizeof(json) - 1) {
+        n += snprintf(json + n, sizeof(json) - n, ",\"usb_ip\":\"%s\"",
+                      usb_lan_is_ready() ? CONFIG_USB_LAN_IP : "N/A");
+    }
+#endif
+#if CONFIG_SPIRAM
+    if (n < (int)sizeof(json) - 1) {
+        n += snprintf(json + n, sizeof(json) - n, ",\"mem\":\"%s\"", mem);
+    }
+#endif
+    if (vpn_enabled && n < (int)sizeof(json) - 1) {
+        n += snprintf(json + n, sizeof(json) - n,
+                      ",\"vpn\":\"%s\",\"vpn_color\":\"%s\"", vpn_text, vpn_color);
+    }
+    if (n < (int)sizeof(json) - 1) {
+        snprintf(json + n, sizeof(json) - n,
+                 ",\"traffic\":\"%s\",\"uptime\":\"%s\"}", traffic, uptime);
+    }
+
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
+    return ESP_OK;
+}
+
+static httpd_uri_t statusp = {
+    .uri       = "/api/status",
+    .method    = HTTP_GET,
+    .handler   = status_get_handler,
+};
+
 /* Index page GET handler - System Status with navigation */
 static esp_err_t index_get_handler(httpd_req_t *req)
 {
@@ -1382,28 +1495,28 @@ static esp_err_t index_get_handler(httpd_req_t *req)
         SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
         resync_connect_count();
-        snprintf(row, sizeof(row), "<tr><td>已连接客户端：</td><td>%d</td></tr>", connect_count);
+        snprintf(row, sizeof(row), "<tr><td>已连接客户端：</td><td id='st-clients'>%d</td></tr>", connect_count);
         SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
     }
 
     /* Stream Uplink row */
 #if CONFIG_ETH_UPLINK
     if (ap_connect) {
-        SEND_CHUNK(req, "<tr><td>上游连接：</td><td><strong>以太网已连接</strong></td></tr>", HTTPD_RESP_USE_STRLEN);
+        SEND_CHUNK(req, "<tr><td>上游连接：</td><td><strong id='st-uplink'>以太网已连接</strong></td></tr>", HTTPD_RESP_USE_STRLEN);
     } else {
-        SEND_CHUNK(req, "<tr><td>上游连接：</td><td><strong>以太网未连接</strong></td></tr>", HTTPD_RESP_USE_STRLEN);
+        SEND_CHUNK(req, "<tr><td>上游连接：</td><td><strong id='st-uplink'>以太网未连接</strong></td></tr>", HTTPD_RESP_USE_STRLEN);
     }
 #else
     if (ap_connect) {
         wifi_ap_record_t ap_info;
         if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
-            snprintf(row, sizeof(row), "<tr><td>上游连接：</td><td><strong>已连接（%d dBm）</strong></td></tr>", ap_info.rssi);
+            snprintf(row, sizeof(row), "<tr><td>上游连接：</td><td><strong id='st-uplink'>已连接（%d dBm）</strong></td></tr>", ap_info.rssi);
             SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
         } else {
-            SEND_CHUNK(req, "<tr><td>上游连接：</td><td><strong>已连接</strong></td></tr>", HTTPD_RESP_USE_STRLEN);
+            SEND_CHUNK(req, "<tr><td>上游连接：</td><td><strong id='st-uplink'>已连接</strong></td></tr>", HTTPD_RESP_USE_STRLEN);
         }
     } else {
-        SEND_CHUNK(req, "<tr><td>上游连接：</td><td><strong>未连接</strong></td></tr>", HTTPD_RESP_USE_STRLEN);
+        SEND_CHUNK(req, "<tr><td>上游连接：</td><td><strong id='st-uplink'>未连接</strong></td></tr>", HTTPD_RESP_USE_STRLEN);
     }
 #endif
 
@@ -1412,27 +1525,37 @@ static esp_err_t index_get_handler(httpd_req_t *req)
         esp_ip4_addr_t addr;
         addr.addr = my_ip;
 #if CONFIG_ETH_UPLINK
-        snprintf(row, sizeof(row), "<tr><td>ETH IP：</td><td>" IPSTR "</td></tr>", IP2STR(&addr));
+        snprintf(row, sizeof(row), "<tr><td>ETH IP：</td><td id='st-staip'>" IPSTR "</td></tr>", IP2STR(&addr));
 #else
-        snprintf(row, sizeof(row), "<tr><td>STA IP：</td><td>" IPSTR "</td></tr>", IP2STR(&addr));
+        snprintf(row, sizeof(row), "<tr><td>STA IP：</td><td id='st-staip'>" IPSTR "</td></tr>", IP2STR(&addr));
 #endif
     } else {
 #if CONFIG_ETH_UPLINK
-        snprintf(row, sizeof(row), "<tr><td>ETH IP：</td><td>N/A</td></tr>");
+        snprintf(row, sizeof(row), "<tr><td>ETH IP：</td><td id='st-staip'>N/A</td></tr>");
 #else
-        snprintf(row, sizeof(row), "<tr><td>STA IP：</td><td>N/A</td></tr>");
+        snprintf(row, sizeof(row), "<tr><td>STA IP：</td><td id='st-staip'>N/A</td></tr>");
 #endif
     }
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
+#if CONFIG_SPIRAM
+    /* Heap / PSRAM usage (ESP32-S2 with PSRAM) */
+    {
+        char mem[128];
+        format_mem_status(mem, sizeof(mem));
+        snprintf(row, sizeof(row), "<tr><td>内存：</td><td id='st-mem'>%s</td></tr>", mem);
+        SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
+    }
+#endif
+
     /* Stream VPN status row */
     if (vpn_enabled) {
         if (vpn_is_connected()) {
-            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span style='color: #4caf50;'>已连接</span></td></tr>");
+            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span id='st-vpn' style='color: #4caf50;'>已连接</span></td></tr>");
         } else if (vpn_connected) {
-            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span style='color: #ffc107;'>等待握手</span></td></tr>");
+            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span id='st-vpn' style='color: #ffc107;'>等待握手</span></td></tr>");
         } else {
-            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span style='color: #f44336;'>未连接</span></td></tr>");
+            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span id='st-vpn' style='color: #f44336;'>未连接</span></td></tr>");
         }
         SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
     }
@@ -1443,7 +1566,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     char sent_buf[16], recv_buf[16];
     format_bytes_human(bytes_sent, sent_buf, sizeof(sent_buf));
     format_bytes_human(bytes_received, recv_buf, sizeof(recv_buf));
-    snprintf(row, sizeof(row), "<tr><td>流量：</td><td>已发送 %s / 已接收 %s</td></tr>", sent_buf, recv_buf);
+    snprintf(row, sizeof(row), "<tr><td>流量：</td><td id='st-traffic'>已发送 %s / 已接收 %s</td></tr>", sent_buf, recv_buf);
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
     /* Stream Uptime row */
@@ -1451,7 +1574,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     format_uptime(get_uptime_seconds(), uptime_str, sizeof(uptime_str));
     char boot_time_str[32];
     format_boot_time(boot_time_str, sizeof(boot_time_str));
-    snprintf(row, sizeof(row), "<tr><td>运行时间：</td><td>%s（自 %s 起）</td></tr>", uptime_str, boot_time_str);
+    snprintf(row, sizeof(row), "<tr><td>运行时间：</td><td id='st-uptime'>%s（自 %s 起）</td></tr>", uptime_str, boot_time_str);
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
     /* Close status table */
@@ -1523,6 +1646,9 @@ static esp_err_t index_get_handler(httpd_req_t *req)
             "</form>"
             "</div>", HTTPD_RESP_USE_STRLEN);
     }
+
+    /* Periodic status refresh script */
+    SEND_CHUNK(req, INDEX_CHUNK_SCRIPT, HTTPD_RESP_USE_STRLEN);
 
     /* Footer */
     {
@@ -3761,7 +3887,7 @@ httpd_handle_t start_webserver(uint16_t port)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = port;
     config.stack_size = 8192;  // Large HTML buffers are static; handlers use little stack
-    config.max_uri_handlers = 14;
+    config.max_uri_handlers = 16;
     config.max_uri_len = 1024;
     config.open_fn = http_open_fn;
     /* Fail a stalled send/recv fast (default 5s) so an abandoned connection
@@ -3795,6 +3921,7 @@ httpd_handle_t start_webserver(uint16_t port)
         ESP_LOGI(TAG, "Registering URI handlers");
         httpd_register_uri_handler(server, &indexp);
         httpd_register_uri_handler(server, &indexp_post);
+        httpd_register_uri_handler(server, &statusp);
         httpd_register_uri_handler(server, &configp);
         httpd_register_uri_handler(server, &mappingsp);
         httpd_register_uri_handler(server, &firewallp);

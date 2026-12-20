@@ -173,7 +173,7 @@ font-size: 0.8rem;\
 
 #define INDEX_CHUNK_STATUS_OPEN "\
 </div>\
-<h2>系统状态</h2>\
+<h2>系统状态 <span style='font-size: 0.75rem; color: #888; font-weight: 400;'>每 3 秒自动刷新</span></h2>\
 <div class='status-table'>\
 <table>"
 /* Status rows streamed here */
@@ -202,6 +202,31 @@ font-size: 0.8rem;\
 </div>"
 #endif
 /* Auth UI streamed here */
+
+/* Polls /api/status every 3s and updates the dynamic rows in place. */
+#define INDEX_CHUNK_SCRIPT "\
+<script>\
+(function(){\
+function el(id){return document.getElementById(id);}\
+function setText(id,v){var e=el(id);if(e&&v!==undefined&&v!==null)e.textContent=v;}\
+function refresh(){\
+if(document.hidden)return;\
+fetch('/api/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){\
+if(!d)return;\
+setText('st-clients',d.clients);\
+setText('st-uplink',d.uplink);\
+setText('st-staip',d.sta_ip);\
+setText('st-usbip',d.usb_ip);\
+setText('st-mem',d.mem);\
+var v=el('st-vpn');if(v){v.textContent=d.vpn;v.style.color=d.vpn_color;}\
+setText('st-traffic',d.traffic);\
+setText('st-uptime',d.uptime);\
+}).catch(function(){});\
+}\
+setInterval(refresh,3000);\
+document.addEventListener('visibilitychange',function(){if(!document.hidden)refresh();});\
+})();\
+</script>"
 
 #define INDEX_CHUNK_TAIL "\
 <div style='margin-top: 2rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.1); text-align: center;'>\
