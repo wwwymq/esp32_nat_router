@@ -1,0 +1,45 @@
+# ESP32-C3 target overrides
+
+# Max CPU frequency on C3 is 160 MHz
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
+
+# Use built-in USB_SERIAL_JTAG for console output
+CONFIG_ESP_CONSOLE_UART_DEFAULT=n
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# Flash budget (the C3 image is the largest of all targets): the CA bundle
+# used for "validate server certificate" with WPA2-Enterprise carries only the
+# common root CAs (~40 instead of ~140). Enterprise RADIUS servers normally use
+# a private CA anyway, which the bundle can't validate in either form.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
+
+# --- RAM / flash budget trims for ESP32-C3 (single-core, ~400 KB SRAM) ---
+# Disable optional features not needed on this board.
+# CONFIG_MQTT_HOMEASSISTANT is not set
+# CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT is not set
+
+# Smaller WiFi buffer pools (defaults 48/48/10/32/32 are sized for dual-core
+# ESP32/S3; on C3 they starve the heap and cause disconnects/crashes).
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=24
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=24
+CONFIG_ESP_WIFI_MGMT_SBUF_NUM=16
+CONFIG_ESP_WIFI_TX_BA_WIN=16
+
+# AP supports 5 clients on C3; keep DHCP table small.
+CONFIG_LWIP_DHCPS_MAX_STATION_NUM=8
+
+# Info-level logging costs stack/CPU in event handlers; WARN keeps headroom.
+# Use the `log_level` console command to raise it at runtime when debugging.
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_LOG_DEFAULT_LEVEL=2
+
+# Keep INFO strings compiled in so `log_level info` works at runtime for
+# diagnostics, while the default level stays WARN.
+# CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT is not set
+CONFIG_LOG_MAXIMUM_LEVEL_INFO=y
+
+# IPv4-only NAT router: disable lwIP IPv6 and mDNS DNS queries to save
+# flash and RAM (IPv6 is not routed anyway).
+# CONFIG_LWIP_IPV6 is not set
+# CONFIG_LWIP_DNS_SUPPORT_MDNS_QUERIES is not set
