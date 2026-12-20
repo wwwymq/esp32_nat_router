@@ -160,7 +160,19 @@ esp_err_t usb_lan_init(const char *dns_ip, bool nat_enabled)
                            &dhcps_dns_value, sizeof(dhcps_dns_value));
     usb_lan_set_dns(dns_ip);
 
-    /* TinyUSB network class must be initialized before the driver is installed. */
+    /* Install the TinyUSB driver first: the TinyUSB task resets the string
+     * descriptor table (tinyusb_descriptors_set) when it starts, so the MAC
+     * string registered by tinyusb_net_init() must be set afterwards. */
+    tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG(usb_lan_tusb_event);
+    esp_err_t err = tinyusb_driver_install(&tusb_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "tinyusb_driver_install failed: %s", esp_err_to_name(err));
+        esp_netif_destroy(s_netif);
+        s_netif = NULL;
+        return err;
+    }
+
+    /* Network class init: registers callbacks and the MAC string descriptor. */
     tinyusb_net_config_t net_cfg = {
         .on_recv_callback = usb_lan_rx_cb,
         .free_tx_buffer = NULL,
@@ -168,19 +180,9 @@ esp_err_t usb_lan_init(const char *dns_ip, bool nat_enabled)
         .user_context = NULL,
     };
     memcpy(net_cfg.mac_addr, usb_mac, sizeof(net_cfg.mac_addr));
-    esp_err_t err = tinyusb_net_init(&net_cfg);
+    err = tinyusb_net_init(&net_cfg);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "tinyusb_net_init failed: %s", esp_err_to_name(err));
-        esp_netif_destroy(s_netif);
-        s_netif = NULL;
-        return err;
-    }
-
-    tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG(usb_lan_tusb_event);
-    err = tinyusb_driver_install(&tusb_cfg);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "tinyusb_driver_install failed: %s", esp_err_to_name(err));
-        tinyusb_net_deinit();
         esp_netif_destroy(s_netif);
         s_netif = NULL;
         return err;
@@ -201,6 +203,11 @@ esp_err_t usb_lan_init(const char *dns_ip, bool nat_enabled)
 bool usb_lan_is_ready(void)
 {
     return s_netif != NULL;
+}
+
+bool usb_lan_is_local_ip(uint32_t ip_addr)
+{
+    return s_netif != NULL && ip_addr != 0 && ip_addr == s_ip_info.ip.addr;
 }
 
 void usb_lan_set_dns(const char *dns_ip)

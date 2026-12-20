@@ -180,6 +180,11 @@ static esp_err_t http_open_fn(httpd_handle_t hd, int sockfd)
     if (on_ap  && (s_web_bind & RC_BIND_AP))  allowed = true;
     if (on_sta && (s_web_bind & RC_BIND_STA)) allowed = true;
     if (on_vpn && (s_web_bind & RC_BIND_VPN)) allowed = true;
+#if CONFIG_USB_LAN_ENABLE
+    /* The USB LAN port is a local management interface like the AP: it
+     * follows the AP access policy (RC_BIND_AP). */
+    if (usb_lan_is_local_ip(local_ip) && (s_web_bind & RC_BIND_AP)) allowed = true;
+#endif
 
     /* An unknown local address used to be allowed through, which turned the
      * whole interface restriction into a suggestion. getsockname() does not

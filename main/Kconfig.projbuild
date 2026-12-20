@@ -1,3 +1,23 @@
+menu "Status LED"
+
+    config LED_GPIO_DEFAULT
+        int "Default status LED GPIO (-1 = disabled)"
+        default -1
+        help
+            GPIO used for the single status LED when no led_gpio value is
+            stored in NVS. Can be changed at runtime with set_led_gpio.
+
+    config LED_LOWACTIVE_DEFAULT
+        bool "Status LED is low-active (inverted)"
+        default n
+        depends on LED_GPIO_DEFAULT >= 0
+        help
+            Select if the LED is lit when the GPIO is driven low (common for
+            on-board LEDs tied to 3.3V). Can be changed at runtime with
+            set_led_lowactive.
+
+endmenu
+
 menu "Example Configuration"
 
     config STORE_HISTORY

@@ -174,8 +174,19 @@ uint16_t connect_count = 0;
 bool ap_connect = false;
 bool wifi_scan_active = false;
 bool has_static_ip = false;
-int led_gpio = -1;  // -1 means LED disabled (none)
-uint8_t led_lowactive = 0;  // 0 = active-high (default), 1 = active-low (inverted)
+#ifdef CONFIG_LED_GPIO_DEFAULT
+#define LED_GPIO_DEFAULT_VAL CONFIG_LED_GPIO_DEFAULT
+#else
+#define LED_GPIO_DEFAULT_VAL -1
+#endif
+#ifdef CONFIG_LED_LOWACTIVE_DEFAULT
+#define LED_LOWACTIVE_DEFAULT_VAL (CONFIG_LED_LOWACTIVE_DEFAULT ? 1 : 0)
+#else
+#define LED_LOWACTIVE_DEFAULT_VAL 0
+#endif
+
+int led_gpio = LED_GPIO_DEFAULT_VAL;  // -1 means LED disabled (none)
+uint8_t led_lowactive = LED_LOWACTIVE_DEFAULT_VAL;  // 0 = active-high (default), 1 = active-low (inverted)
 uint8_t led_toggle = 0;  // Shared toggle state for packet-driven LED flicker
 
 int antenna_gpio = -1;      // -1 means antenna switching disabled (pins untouched)
@@ -1425,15 +1436,15 @@ void app_main(void)
     get_dhcp_reservations();
     load_acl_rules();
 
-    // Load LED GPIO setting from NVS (default -1 = disabled)
-    int led_gpio_setting = -1;
+    // Load LED GPIO setting from NVS (default from Kconfig, -1 = disabled)
+    int led_gpio_setting = LED_GPIO_DEFAULT_VAL;
     if (get_config_param_int("led_gpio", &led_gpio_setting) == ESP_OK) {
         led_gpio = led_gpio_setting;
     }
-    // led_gpio remains -1 (disabled) if not set in NVS
+    // led_gpio keeps the Kconfig default if not set in NVS
 
-    // Load LED low-active setting from NVS (default 0 = active-high)
-    int led_lowactive_setting = 0;
+    // Load LED low-active setting from NVS (default from Kconfig)
+    int led_lowactive_setting = LED_LOWACTIVE_DEFAULT_VAL;
     if (get_config_param_int("led_low", &led_lowactive_setting) == ESP_OK) {
         led_lowactive = (led_lowactive_setting != 0) ? 1 : 0;
     }

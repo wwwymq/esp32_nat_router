@@ -33,6 +33,7 @@
 #include "wifi_config.h"
 #include "vpn_config.h"
 #include "web_password.h"
+#include "usb_lan.h"
 
 static const char *TAG = "remote_console";
 
@@ -1199,6 +1200,10 @@ static void remote_console_task(void *arg) {
                 bool allowed = false;
                 if ((rc_config.bind & RC_BIND_AP) && local_ip == my_ap_ip) allowed = true;
                 if ((rc_config.bind & RC_BIND_STA) && local_ip == my_ip) allowed = true;
+#if CONFIG_USB_LAN_ENABLE
+                /* USB LAN is a local management interface, same policy as AP. */
+                if ((rc_config.bind & RC_BIND_AP) && usb_lan_is_local_ip(local_ip)) allowed = true;
+#endif
                 if ((rc_config.bind & RC_BIND_VPN) && vpn_connected && vpn_address && vpn_address[0]) {
                     ip4_addr_t vpn_addr;
                     if (ip4addr_aton(vpn_address, &vpn_addr) && local_ip == vpn_addr.addr) {

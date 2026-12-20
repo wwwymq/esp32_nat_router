@@ -40,6 +40,13 @@ void usb_lan_set_dns(const char *dns_ip);
  */
 bool usb_lan_is_ready(void);
 
+/**
+ * Check whether an address (network byte order) is this interface's IP.
+ * Used by the web server / SSH console to treat connections arriving on the
+ * USB LAN port as local management access (same policy as the AP interface).
+ */
+bool usb_lan_is_local_ip(uint32_t ip_addr);
+
 #ifdef __cplusplus
 }
 #endif
