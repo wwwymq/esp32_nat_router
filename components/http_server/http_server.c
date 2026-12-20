@@ -1235,22 +1235,26 @@ static const httpd_uri_t favicon_uri = {
     .user_ctx  = NULL
 };
 
-#if CONFIG_SPIRAM
-/* "内部空闲 x / y KB（p%） / PSRAM 空闲 x / y KB（p%）" */
+/* "内部空闲 x / y KB（p%）" plus " / PSRAM 空闲 x / y KB（p%）" when present */
 static void format_mem_status(char *buf, size_t len)
 {
     unsigned int int_free  = (unsigned int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     unsigned int int_total = (unsigned int)heap_caps_get_total_size(MALLOC_CAP_INTERNAL);
+    unsigned int int_pct = int_total ? (int_free * 100u / int_total) : 0u;
+#if CONFIG_SPIRAM
     unsigned int ps_free   = (unsigned int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     unsigned int ps_total  = (unsigned int)heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
-    unsigned int int_pct = int_total ? (int_free * 100u / int_total) : 0u;
     unsigned int ps_pct  = ps_total ? (ps_free * 100u / ps_total) : 0u;
     snprintf(buf, len,
              "内部空闲 %u / %u KB（%u%%） / PSRAM 空闲 %u / %u KB（%u%%）",
              int_free / 1024, int_total / 1024, int_pct,
              ps_free / 1024, ps_total / 1024, ps_pct);
-}
+#else
+    snprintf(buf, len,
+             "内部空闲 %u / %u KB（%u%%）",
+             int_free / 1024, int_total / 1024, int_pct);
 #endif
+}
 
 /* GET /api/status - live values for the index status table (polled by JS).
  * JSON is assembled on the stack; no heap allocation. */
@@ -1306,10 +1310,8 @@ static esp_err_t status_get_handler(httpd_req_t *req)
 
     if (!ap_disabled) resync_connect_count();
 
-#if CONFIG_SPIRAM
     char mem[128];
     format_mem_status(mem, sizeof(mem));
-#endif
 
     char json[768];
     int n = snprintf(json, sizeof(json),
@@ -1322,11 +1324,9 @@ static esp_err_t status_get_handler(httpd_req_t *req)
                       usb_lan_is_ready() ? CONFIG_USB_LAN_IP : "N/A");
     }
 #endif
-#if CONFIG_SPIRAM
     if (n < (int)sizeof(json) - 1) {
         n += snprintf(json + n, sizeof(json) - n, ",\"mem\":\"%s\"", mem);
     }
-#endif
     if (vpn_enabled && n < (int)sizeof(json) - 1) {
         n += snprintf(json + n, sizeof(json) - n,
                       ",\"vpn\":\"%s\",\"vpn_color\":\"%s\"", vpn_text, vpn_color);
@@ -1562,15 +1562,13 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 #endif
 
-#if CONFIG_SPIRAM
-    /* Heap / PSRAM usage (ESP32-S2 with PSRAM) */
+    /* Heap usage (internal RAM, plus PSRAM when the chip has it) */
     {
         char mem[128];
         format_mem_status(mem, sizeof(mem));
         snprintf(row, sizeof(row), "<tr><td>内存：</td><td id='st-mem'>%s</td></tr>", mem);
         SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
     }
-#endif
 
     /* Stream VPN status row */
     if (vpn_enabled) {
