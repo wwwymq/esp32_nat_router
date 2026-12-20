@@ -774,8 +774,9 @@ int set_ap(int argc, char **argv)
     preprocess_string((char*)set_ap_args.ssid->sval[0]);
     preprocess_string((char*)set_ap_args.password->sval[0]);
 
-    if (strlen(set_ap_args.password->sval[0]) < 8) {
-        printf("AP will be open (no passwd needed).\n");
+    if (strlen(set_ap_args.password->sval[0]) > 0 && strlen(set_ap_args.password->sval[0]) < 8) {
+        printf("Invalid AP password: WPA2/WPA3 requires 8-63 characters. Not saved.\n");
+        return 1;
     }
 
     err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);

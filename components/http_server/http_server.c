@@ -1829,6 +1829,21 @@ static esp_err_t config_get_handler(httpd_req_t *req)
                         }
                     }
 
+                    // WPA2/WPA3 passphrase must be 8-63 characters; reject
+                    // short passwords instead of silently turning the AP open.
+                    if (param2[0] != '\0' && strlen(param2) < 8) {
+                        free(buf);
+                        httpd_resp_set_status(req, "400 Bad Request");
+                        httpd_resp_set_type(req, "text/html; charset=utf-8");
+                        httpd_resp_send(req,
+                            "<!DOCTYPE html><html><head><meta charset='utf-8'><title>热点密码无效</title></head>"
+                            "<body><h2>热点密码无效</h2>"
+                            "<p>WPA2/WPA3 密码长度需为 8-63 个字符，配置未保存，请重新填写。</p>"
+                            "<p><a href='/config'>返回配置页</a></p></body></html>",
+                            HTTPD_RESP_USE_STRLEN);
+                        return ESP_OK;
+                    }
+
                     // Set SSID and password
                     int argc = 3;
                     char* argv[3];
@@ -3590,6 +3605,18 @@ static esp_err_t setup_get_handler(httpd_req_t *req)
                     preprocess_string(param2);
                     if (strlen(param2) == 0) {
                         strlcpy(param2, ap_passwd, sizeof(param2));
+                    }
+                    if (param2[0] != '\0' && strlen(param2) < 8) {
+                        free(buf);
+                        httpd_resp_set_status(req, "400 Bad Request");
+                        httpd_resp_set_type(req, "text/html; charset=utf-8");
+                        httpd_resp_send(req,
+                            "<!DOCTYPE html><html><head><meta charset='utf-8'><title>热点密码无效</title></head>"
+                            "<body><h2>热点密码无效</h2>"
+                            "<p>WPA2/WPA3 密码长度需为 8-63 个字符，配置未保存，请重新填写。</p>"
+                            "<p><a href='/setup'>返回快速开始</a></p></body></html>",
+                            HTTPD_RESP_USE_STRLEN);
+                        return ESP_OK;
                     }
 
                     /* Reset AP parameters to defaults (keep SSID/password from form) */
