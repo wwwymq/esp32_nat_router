@@ -2112,6 +2112,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
                 if (httpd_query_key_value(buf, "rc_bind_ap", param1, sizeof(param1)) == ESP_OK) bind |= RC_BIND_AP;
                 if (httpd_query_key_value(buf, "rc_bind_sta", param1, sizeof(param1)) == ESP_OK) bind |= RC_BIND_STA;
                 if (httpd_query_key_value(buf, "rc_bind_vpn", param1, sizeof(param1)) == ESP_OK) bind |= RC_BIND_VPN;
+                if (httpd_query_key_value(buf, "rc_bind_usb", param1, sizeof(param1)) == ESP_OK) bind |= RC_BIND_USB;
                 if (bind == 0) bind = RC_BIND_AP;
                 remote_console_set_bind(bind);
                 /* Timeout */
@@ -2283,6 +2284,9 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     const char* rc_ap_chk = (rc_config.bind & RC_BIND_AP) ? "checked" : "";
     const char* rc_sta_chk = (rc_config.bind & RC_BIND_STA) ? "checked" : "";
     const char* rc_vpn_chk = (rc_config.bind & RC_BIND_VPN) ? "checked" : "";
+#if CONFIG_USB_LAN_ENABLE
+    const char* rc_usb_chk = (rc_config.bind & RC_BIND_USB) ? "checked" : "";
+#endif
 
     /* Reusable buffer for building sections.  Sized for the largest chunk
      * (STA settings): its worst case is ~2890 bytes once the escaped SSID /
@@ -2360,6 +2364,9 @@ static esp_err_t config_get_handler(httpd_req_t *req)
         rc_status_color, rc_status_text, rc_kick_section,
         rc_config.port,
         rc_ap_chk, rc_sta_chk, rc_vpn_chk,
+#if CONFIG_USB_LAN_ENABLE
+        rc_usb_chk,
+#endif
         (unsigned long)rc_config.idle_timeout_sec, rc_fp);
     SEND_CHUNK(req, section, HTTPD_RESP_USE_STRLEN);
 

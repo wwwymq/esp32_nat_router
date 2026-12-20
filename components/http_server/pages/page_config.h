@@ -159,7 +159,14 @@ setTimeout(\"location.href = '/'\", 10000);\
 <small>留空则使用 DHCP</small>\
 </form>"
 
-/* Remote Console section (SSH) - uses: rc_en_chk, rc_dis_chk, rc_color, rc_status, rc_kick, rc_port, rc_ap_chk, rc_sta_chk, rc_vpn_chk, rc_timeout, rc_fp */
+/* Remote Console section (SSH) - uses: rc_en_chk, rc_dis_chk, rc_color, rc_status, rc_kick, rc_port, rc_ap_chk, rc_sta_chk, rc_vpn_chk,
+   [rc_usb_chk when CONFIG_USB_LAN_ENABLE], rc_timeout, rc_fp */
+#if CONFIG_USB_LAN_ENABLE
+#define CONFIG_CHUNK_RC_USB_BIND "<label><input type='checkbox' name='rc_bind_usb' value='1' %s> USB</label>"
+#else
+#define CONFIG_CHUNK_RC_USB_BIND ""
+#endif
+
 #define CONFIG_CHUNK_RC "\
 <h2>远程控制台</h2>\
 <form action='' method='GET'>\
@@ -174,7 +181,8 @@ setTimeout(\"location.href = '/'\", 10000);\
 <tr><td>绑定接口</td><td>\
 <label style='margin-right: 0.8rem;'><input type='checkbox' name='rc_bind_ap' value='1' %s> AP</label>\
 <label style='margin-right: 0.8rem;'><input type='checkbox' name='rc_bind_sta' value='1' %s> STA</label>\
-<label><input type='checkbox' name='rc_bind_vpn' value='1' %s> VPN</label>\
+<label style='margin-right: 0.8rem;'><input type='checkbox' name='rc_bind_vpn' value='1' %s> VPN</label>\
+" CONFIG_CHUNK_RC_USB_BIND "\
 </td></tr>\
 <tr><td>空闲超时</td><td><input type='number' name='rc_timeout' value='%lu' min='0' max='86400' style='width: 100px;'/> 秒（0 = 不超时）</td></tr>\
 <tr><td>SSH 主机密钥</td><td><code style='font-size: 0.8rem; word-break: break-all;'>%s</code></td></tr>\

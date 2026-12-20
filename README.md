@@ -43,7 +43,7 @@ Starting from this code base I started several spin-off projects with slightly d
 - **Ethernet Support**: Use a W32-ET01 board with LAN8720 PHY to get Ethernet uplink
 - **Web Interface**: Web UI with password protection for easy configuration
 - **Serial Console**: Full CLI for advanced configuration
-- **SSH Console**: Network-accessible CLI via SSH (encrypted connection, per-interface binding)
+- **SSH Console**: Network-accessible CLI via SSH (encrypted connection, per-interface binding incl. USB LAN on ESP32-S2)
 - **LED Status Indicator**: Visual feedback via plain GPIO LED or addressable LED strip (WS2812/SK6812) with color-coded status
 - **OLED Display**: Status display on 72x40 I2C SSD1306 OLEDs (as found on some ESP32-C3 mini boards)
 - **MQTT Home Assistant**: Publish telemetry and per-client stats to MQTT with HA auto-discovery
@@ -91,7 +91,7 @@ idf.py -B build_esp32c3 -D SDKCONFIG=sdkconfig.esp32c3 \
 
 ### 变更记录
 
-- 2026-12-21：新增 ESP32-S2 构建目标与 USB LAN 网口（TinyUSB CDC-NCM，独立子网 192.168.5.1/24 + DHCP + NAT），状态页显示 USB LAN IP；修复 TinyUSB 初始化顺序（MAC 字符串被描述符重置覆盖导致 Linux `cdc_ncm` 绑定失败）；Web/SSH 接口绑定放行 USB LAN；S2 默认状态 LED 设为 GPIO15 低有效；扫描页改为分块流式输出，修复 S2 扫描时 500 “Out of memory”；启用板载 2 MB PSRAM（WiFi/lwIP 动态缓冲、Web 静态缓冲、扫描结果优先走 PSRAM），状态页显示内存占用（空闲/总量/百分比），主页状态每 3 秒自动刷新；配置/快速开始/VPN 页面的密码与密钥输入框回填当前值（STA 密码仅在 SSID 与已保存一致时回填，扫描预填新 SSID 时留空），VPN 密钥清空可保存。
+- 2026-12-21：新增 ESP32-S2 构建目标与 USB LAN 网口（TinyUSB CDC-NCM，独立子网 192.168.5.1/24 + DHCP + NAT），状态页显示 USB LAN IP；修复 TinyUSB 初始化顺序（MAC 字符串被描述符重置覆盖导致 Linux `cdc_ncm` 绑定失败）；Web/SSH 接口绑定放行 USB LAN；S2 默认状态 LED 设为 GPIO15 低有效；扫描页改为分块流式输出，修复 S2 扫描时 500 “Out of memory”；启用板载 2 MB PSRAM（WiFi/lwIP 动态缓冲、Web 静态缓冲、扫描结果优先走 PSRAM），状态页显示内存占用（空闲/总量/百分比），主页状态每 3 秒自动刷新；配置/快速开始/VPN 页面的密码与密钥输入框回填当前值（STA 密码仅在 SSID 与已保存一致时回填，扫描预填新 SSID 时留空），VPN 密钥清空可保存；SSH 远程控制台新增 USB LAN 绑定选项（`RC_BIND_USB`，配置页“绑定接口”增加 USB 复选框），S2 默认开启 SSH 服务并默认勾选 AP + USB，升级时旧配置自动补上 USB 绑定，命令行 `remote_console bind` 支持 `usb`。
 - 2026-12-20：移除 PCAP、OLED、WS2812 灯带、mDNS、IPv6；默认关闭 MQTT HA 与 WPA2-Enterprise；WiFi 缓冲与 httpd 栈收紧；扫描排序与最强 BSSID 连接；7 个页面完成移动端响应式适配并修复畸形属性。
 
 ## ESP32-S2 分支与 USB LAN 网口
@@ -106,7 +106,7 @@ idf.py -B build_esp32c3 -D SDKCONFIG=sdkconfig.esp32c3 \
   - `CONFIG_USB_LAN_NETMASK`（默认 `255.255.255.0`）
   - USB 网卡 MAC 由 WiFi STA MAC 派生（本地管理地址），与 lwIP 接口 MAC 不同。
   - USB LAN 的 NAT 跟随全局 `ap_nat` 设置（关闭 NAT 即路由模式），DHCP 下发的 DNS 跟随 AP 的 DNS 设置并随上游获取 IP 同步更新。
-- **Web UI / 控制台访问**：USB LAN 与 AP 口同属本地管理接口，Web 服务器和 SSH 远程控制台的接口访问控制把它归入 `RC_BIND_AP` 策略放行（`usb_lan_is_local_ip()`），默认配置下可直接访问 `http://192.168.5.1/`。
+- **Web UI / 控制台访问**：USB LAN 与 AP 口同属本地管理接口。Web 服务器把它归入 `RC_BIND_AP` 策略放行（`usb_lan_is_local_ip()`），默认配置下可直接访问 `http://192.168.5.1/`。SSH 远程控制台有独立的 `RC_BIND_USB` 绑定位（配置页“远程控制台 → 绑定接口”中的 USB 复选框）：S2 固件默认启用 SSH 服务并默认勾选 AP + USB，旧固件升级时会自动补上 USB 绑定并开启服务，因此插上 USB 后可直接 `ssh <任意用户名>@192.168.5.1`（密码为路由器密码/Web 登录密码，需先设置）；取消勾选 USB 后 USB 口上的 SSH 连接会被立即拒绝（配置保存即生效）；CLI 也可用 `remote_console bind ap,usb` 调整。
 - **板载 LED**：S2 默认配置为 **GPIO15、低电平点亮**（`CONFIG_LED_GPIO_DEFAULT=15`、`CONFIG_LED_LOWACTIVE_DEFAULT=y`，可用 `set_led_gpio` / `set_led_lowactive` 覆盖并存入 NVS）。
 - **OTA 升级**：可通过 USB LAN 的 Web UI 上传固件，也可用 AP 口（`http://192.168.4.1/api/ota-upload`）上传，例如：
   `curl --interface wlp1s0 --data-binary @build_esp32s2/esp32_nat_router.bin -H "Content-Type: application/octet-stream" http://192.168.4.1/api/ota-upload`

@@ -1012,6 +1012,7 @@ static void fmt_web_bind(uint8_t bind, char *buf)
     if (bind & RC_BIND_STA) strcat(buf, "STA ");
 #endif
     if (bind & RC_BIND_VPN) strcat(buf, "VPN ");
+    if (bind & RC_BIND_USB) strcat(buf, "USB ");
     if (buf[0] == '\0') strcpy(buf, "(none)");
 }
 
@@ -3285,7 +3286,7 @@ static int remote_console_cmd(int argc, char **argv)
         printf("  enable              - Enable remote console (SSH)\n");
         printf("  disable             - Disable remote console\n");
         printf("  port <port>         - Set SSH port (requires restart)\n");
-        printf("  bind <ap,sta,vpn>   - Set interface binding\n");
+        printf("  bind <ap,sta,vpn,usb> - Set interface binding\n");
         printf("  timeout <seconds>   - Set idle timeout (0=none)\n");
         printf("  kick                - Disconnect current session\n");
         return 0;
@@ -3357,8 +3358,8 @@ static int remote_console_cmd(int argc, char **argv)
 
     } else if (strcmp(action, "bind") == 0) {
         if (argc < 3) {
-            printf("Usage: remote_console bind <ap,sta,vpn>\n");
-            printf("  Comma-separated list, e.g.: ap,sta or ap,vpn\n");
+            printf("Usage: remote_console bind <ap,sta,vpn,usb>\n");
+            printf("  Comma-separated list, e.g.: ap,usb or ap,sta,vpn\n");
             return 1;
         }
         uint8_t bind = 0;
@@ -3370,8 +3371,9 @@ static int remote_console_cmd(int argc, char **argv)
             if ((strcmp(token, "ap") == 0)||(strcmp(token, "AP")) == 0) bind |= RC_BIND_AP;
             else if ((strcmp(token, "sta") == 0)||(strcmp(token, "STA") == 0)) bind |= RC_BIND_STA;
             else if ((strcmp(token, "vpn") == 0)||(strcmp(token, "VPN")== 0)) bind |= RC_BIND_VPN;
+            else if ((strcmp(token, "usb") == 0)||(strcmp(token, "USB")== 0)) bind |= RC_BIND_USB;
             else {
-                printf("Unknown interface: %s. Use: ap, sta, vpn\n", token);
+                printf("Unknown interface: %s. Use: ap, sta, vpn, usb\n", token);
                 return 1;
             }
             token = strtok(NULL, ",");
@@ -3420,7 +3422,7 @@ static void register_remote_console_cmd(void)
                 "  remote_console enable               - Enable remote console (SSH)\n"
                 "  remote_console disable              - Disable remote console\n"
                 "  remote_console port <port>          - Set SSH port (default: 22)\n"
-                "  remote_console bind <ap,sta,vpn>    - Set interface binding\n"
+                "  remote_console bind <ap,sta,vpn,usb> - Set interface binding\n"
                 "  remote_console timeout <seconds>    - Set idle timeout (0=none)\n"
                 "  remote_console kick                 - Disconnect current session",
         .hint = " <action> [<args>]",

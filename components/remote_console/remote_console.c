@@ -42,6 +42,10 @@ static const char *TAG = "remote_console";
 #define NVS_KEY_PORT        "rc_port"
 #define NVS_KEY_BIND        "rc_bind"
 #define NVS_KEY_TIMEOUT     "rc_timeout"
+#define NVS_KEY_CFG_VER     "rc_cfg_ver"
+/* Version 2: rc_bind includes RC_BIND_USB and the service defaults to on
+ * (USB SSH is enabled out of the box on boards with a USB LAN port). */
+#define RC_CFG_VERSION      2
 
 /* Task configuration (mbedTLS ECC + esp_console_run share this stack) */
 #define RC_TASK_STACK_SIZE  6144
@@ -66,11 +70,22 @@ static const char *RC_WELCOME =
     "\r\nESP32 NAT Router - Remote Console (SSH)\r\n"
     "Type 'help' for commands, 'exit' to quit.\r\n\r\n";
 
+/* Defaults: on boards with a USB LAN port, SSH is enabled by default and
+ * accepts connections from the USB LAN (as well as the AP), so plugging the
+ * board into a PC gives a working SSH console without extra setup. */
+#if CONFIG_USB_LAN_ENABLE
+#define RC_DEFAULT_ENABLED  true
+#define RC_DEFAULT_BIND     (RC_BIND_AP | RC_BIND_USB)
+#else
+#define RC_DEFAULT_ENABLED  false
+#define RC_DEFAULT_BIND     RC_BIND_AP
+#endif
+
 /* State */
 static remote_console_config_t rc_config = {
-    .enabled = false,
+    .enabled = RC_DEFAULT_ENABLED,
     .port = REMOTE_CONSOLE_DEFAULT_PORT,
-    .bind = RC_BIND_AP,
+    .bind = RC_DEFAULT_BIND,
     .idle_timeout_sec = REMOTE_CONSOLE_DEFAULT_TIMEOUT
 };
 
@@ -364,13 +379,14 @@ esp_err_t remote_console_set_bind(uint8_t bind) {
         bind = RC_BIND_AP;  /* Must have at least one */
     }
 
-    rc_config.bind = bind & (RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN);
+    rc_config.bind = bind & (RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN | RC_BIND_USB);
     save_config();
 
     char bind_str[32] = "";
     if (rc_config.bind & RC_BIND_AP) strcat(bind_str, "AP ");
     if (rc_config.bind & RC_BIND_STA) strcat(bind_str, "STA ");
     if (rc_config.bind & RC_BIND_VPN) strcat(bind_str, "VPN ");
+    if (rc_config.bind & RC_BIND_USB) strcat(bind_str, "USB ");
     ESP_LOGI(TAG, "Bind set to %s(restart required)", bind_str);
     return ESP_OK;
 }
@@ -463,9 +479,22 @@ static esp_err_t load_config(void) {
             const uint8_t migrate[] = {RC_BIND_AP | RC_BIND_STA, RC_BIND_AP, RC_BIND_STA};
             rc_config.bind = migrate[u8_val];
         } else {
-            rc_config.bind = u8_val & (RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN);
+            rc_config.bind = u8_val & (RC_BIND_AP | RC_BIND_STA | RC_BIND_VPN | RC_BIND_USB);
         }
         if (rc_config.bind == 0) rc_config.bind = RC_BIND_AP;
+    }
+
+    /* Configuration written by firmware without USB LAN support knows nothing
+     * about RC_BIND_USB, and SSH used to be off by default.  Until the new
+     * version marker is saved, enable USB SSH by default so an upgrade keeps
+     * the USB port usable for SSH right away.  Any later save (including the
+     * user disabling SSH or unchecking USB) records the marker and is honored. */
+    uint8_t cfg_ver = 0;
+    if (nvs_get_u8(nvs, NVS_KEY_CFG_VER, &cfg_ver) != ESP_OK || cfg_ver < RC_CFG_VERSION) {
+#if CONFIG_USB_LAN_ENABLE
+        rc_config.bind |= RC_BIND_USB;
+        rc_config.enabled = true;
+#endif
     }
     if (nvs_get_u32(nvs, NVS_KEY_TIMEOUT, &u32_val) == ESP_OK) {
         rc_config.idle_timeout_sec = u32_val;
@@ -486,6 +515,7 @@ static esp_err_t save_config(void) {
     nvs_set_u16(nvs, NVS_KEY_PORT, rc_config.port);
     nvs_set_u8(nvs, NVS_KEY_BIND, (uint8_t)rc_config.bind);
     nvs_set_u32(nvs, NVS_KEY_TIMEOUT, rc_config.idle_timeout_sec);
+    nvs_set_u8(nvs, NVS_KEY_CFG_VER, (uint8_t)RC_CFG_VERSION);
 
     nvs_commit(nvs);
     nvs_close(nvs);
@@ -1201,8 +1231,8 @@ static void remote_console_task(void *arg) {
                 if ((rc_config.bind & RC_BIND_AP) && local_ip == my_ap_ip) allowed = true;
                 if ((rc_config.bind & RC_BIND_STA) && local_ip == my_ip) allowed = true;
 #if CONFIG_USB_LAN_ENABLE
-                /* USB LAN is a local management interface, same policy as AP. */
-                if ((rc_config.bind & RC_BIND_AP) && usb_lan_is_local_ip(local_ip)) allowed = true;
+                /* USB LAN has its own bind bit (default on). */
+                if ((rc_config.bind & RC_BIND_USB) && usb_lan_is_local_ip(local_ip)) allowed = true;
 #endif
                 if ((rc_config.bind & RC_BIND_VPN) && vpn_connected && vpn_address && vpn_address[0]) {
                     ip4_addr_t vpn_addr;

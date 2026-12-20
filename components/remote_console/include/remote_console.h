@@ -27,6 +27,7 @@ extern "C" {
 #define RC_BIND_AP    0x01   /**< Listen on AP interface */
 #define RC_BIND_STA   0x02   /**< Listen on STA interface */
 #define RC_BIND_VPN   0x04   /**< Listen on VPN tunnel interface */
+#define RC_BIND_USB   0x08   /**< Listen on USB LAN (TinyUSB NCM) interface */
 
 /** Session state */
 typedef enum {
