@@ -91,7 +91,34 @@ idf.py -B build_esp32c3 -D SDKCONFIG=sdkconfig.esp32c3 \
 
 ### 变更记录
 
+- 2026-12-21：新增 ESP32-S2 构建目标与 USB LAN 网口（TinyUSB CDC-NCM，独立子网 192.168.5.1/24 + DHCP + NAT），状态页显示 USB LAN IP。
 - 2026-12-20：移除 PCAP、OLED、WS2812 灯带、mDNS、IPv6；默认关闭 MQTT HA 与 WPA2-Enterprise；WiFi 缓冲与 httpd 栈收紧；扫描排序与最强 BSSID 连接；7 个页面完成移动端响应式适配并修复畸形属性。
+
+## ESP32-S2 分支与 USB LAN 网口
+
+分支 `esp32s2-usb-lan` 在保留上述全部功能的基础上新增 **ESP32-S2** 目标，并把 S2 唯一的 USB OTG 口（GPIO19/20）做成一个 **USB 有线 LAN 口**（TinyUSB CDC-NCM 网卡），相当于给路由器增加一个下游网口：
+
+- **网络拓扑**：`上游 WiFi STA / ETH <--NAT--> USB LAN 192.168.5.1/24 <--USB--> 电脑/设备`。USB LAN 使用独立子网，拥有自己的 DHCP 服务器（默认分配 192.168.5.x）和 NAPT；客户端接入后可直接上网，也可访问 `http://192.168.5.1/` 的 Web UI / 串口控制台。
+- **免驱**：CDC-NCM 由 Linux（`cdc_ncm`）、Windows 10+、macOS 10.15+ 原生支持，插上即可识别为 USB 以太网网卡。
+- **配置项**（`main/Kconfig.projbuild` → `USB LAN (TinyUSB)`）：
+  - `CONFIG_USB_LAN_ENABLE`（S2 默认开启）
+  - `CONFIG_USB_LAN_IP`（默认 `192.168.5.1`）
+  - `CONFIG_USB_LAN_NETMASK`（默认 `255.255.255.0`）
+  - USB 网卡 MAC 由 WiFi STA MAC 派生（本地管理地址），与 lwIP 接口 MAC 不同。
+  - USB LAN 的 NAT 跟随全局 `ap_nat` 设置（关闭 NAT 即路由模式），DHCP 下发的 DNS 跟随 AP 的 DNS 设置并随上游获取 IP 同步更新。
+- **串口控制台**：USB 口被网卡占用后，控制台自动改到 **UART0**（GPIO43 TX / GPIO44 RX，115200 8N1），见 `sdkconfig.defaults.esp32s2`；烧录仍可用 ROM USB 下载模式或 UART0。
+- **资源占用**：S2 固件约 1.07 MB（OTA 槽余量 32%），链接后 DIRAM 静态占用约 97.6%，运行时堆约 140 KB。NCM 的 NTB 静态缓冲已从默认 3×3200 缩减为 2×2048 字节/方向（Linux 要求的最小值），以适配 S2 的 320 KB SRAM。
+- **说明**：esp_tinyusb 固定使用 3.0.1 的 **NCM** 模式；该版本的 ECM/RNDIS 模式默认描述符缺少网络接口、且未编译 `tinyusb_net.c`，暂不可用。
+
+构建方式（ESP-IDF v5.5.1）：
+
+```bash
+. $IDF_PATH/export.sh
+idf.py -B build_esp32s2 -D SDKCONFIG=sdkconfig.esp32s2 \
+  -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32s2" build
+```
+
+`build_all_targets.sh` 已包含 `esp32s2` 目标，产物输出到 `firmware_esp32s2/`。
 
 The maximum number of simultaniously connected WiFi clients is 8 (5 on the ESP32c3) due to RAM limitations (uses about 5KB per client). Each of the features: Web Interface, PCAP Capture, Wireguard VPN, SSH Console, WPA Enterprise and MQTT Home Assistant require several KB of additional RAM. So using all of them at once will probably burst the ESP32's ressources. Unused/disabled features are optimized for minimal to no RAM usage. Have a look at remaining heap size if in doubt.
 

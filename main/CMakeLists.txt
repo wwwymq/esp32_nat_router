@@ -4,11 +4,19 @@ set(main_priv_requires
     syslog json esp_wireguard esp_eth http_server mqtt_ha app_update
     esp_partition)
 
-idf_component_register(SRCS "esp32_nat_router.c"
-                            "portmap.c"
-                            "dhcp_manager.c"
-                            "vpn_manager.c"
-                            "netif_hooks.c"
+set(main_srcs
+    "esp32_nat_router.c"
+    "portmap.c"
+    "dhcp_manager.c"
+    "vpn_manager.c"
+    "netif_hooks.c")
+
+if(CONFIG_USB_LAN_ENABLE)
+    list(APPEND main_srcs "usb_lan.c")
+    list(APPEND main_priv_requires esp_tinyusb)
+endif()
+
+idf_component_register(SRCS ${main_srcs}
                             INCLUDE_DIRS "."
                     PRIV_REQUIRES ${main_priv_requires})
 target_compile_options(__idf_main PRIVATE -O2)

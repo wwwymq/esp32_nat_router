@@ -80,3 +80,28 @@ menu "MQTT Home Assistant"
         range 5 3600
 
 endmenu
+
+menu "USB LAN (TinyUSB)"
+
+    config USB_LAN_ENABLE
+        bool "Enable USB Ethernet LAN port (CDC-NCM)"
+        default n
+        help
+            Exposes the USB OTG port as a USB Ethernet network adapter
+            (CDC-NCM, driver-free on Linux, Windows 10+ and macOS) acting as
+            a downstream LAN interface with its own IPv4 subnet, DHCP server
+            and NAPT to the uplink. The USB port is then no longer available
+            as a serial console; the console must run on UART0. Requires
+            esp_tinyusb, which is pulled in for esp32s2 builds only.
+
+    config USB_LAN_IP
+        string "USB LAN IPv4 address"
+        default "192.168.5.1"
+        depends on USB_LAN_ENABLE
+
+    config USB_LAN_NETMASK
+        string "USB LAN netmask"
+        default "255.255.255.0"
+        depends on USB_LAN_ENABLE
+
+endmenu

@@ -40,6 +40,7 @@
 #include "pages.h"
 #include "favicon_png.h"
 #include "router_globals.h"
+#include "usb_lan.h"
 #include "vpn_config.h"
 #include "acl.h"
 #include "remote_console.h"
@@ -1424,6 +1425,16 @@ static esp_err_t index_get_handler(httpd_req_t *req)
 #endif
     }
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
+
+#if CONFIG_USB_LAN_ENABLE
+    /* USB Ethernet LAN port (ESP32-S2 only) */
+    if (usb_lan_is_ready()) {
+        snprintf(row, sizeof(row), "<tr><td>USB LAN IP：</td><td>%s</td></tr>", CONFIG_USB_LAN_IP);
+    } else {
+        snprintf(row, sizeof(row), "<tr><td>USB LAN IP：</td><td>N/A</td></tr>");
+    }
+    SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
+#endif
 
     /* Stream VPN status row */
     if (vpn_enabled) {

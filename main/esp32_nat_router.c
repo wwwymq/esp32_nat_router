@@ -74,6 +74,9 @@
 #if CONFIG_MQTT_HOMEASSISTANT
 #include "mqtt_ha.h"
 #endif
+#if CONFIG_USB_LAN_ENABLE
+#include "usb_lan.h"
+#endif
 
 // Byte counting variables
 uint64_t sta_bytes_sent = 0;
@@ -470,6 +473,14 @@ static void eth_event_handler(void* arg, esp_event_base_t event_base,
             esp_netif_set_dns_info(wifiAP, ESP_NETIF_DNS_MAIN, &dns);
             ESP_LOGI(TAG, "set dns to:" IPSTR, IP2STR(&(dns.ip.u_addr.ip4)));
         }
+#if CONFIG_USB_LAN_ENABLE
+        /* Keep the USB LAN DHCP server in sync with the AP DNS setting. */
+        if (esp_netif_get_dns_info(wifiAP, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK) {
+            char usb_dns[16];
+            esp_ip4addr_ntoa(&dns.ip.u_addr.ip4, usb_dns, sizeof(usb_dns));
+            usb_lan_set_dns(usb_dns);
+        }
+#endif
 
         // esp_netif just (re)set netif_default to the uplink on this GOT_IP. If
         // the VPN is up in route-all mode, restore the tunnel as the default
@@ -758,6 +769,14 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base,
             esp_netif_set_dns_info(wifiAP, ESP_NETIF_DNS_MAIN, &dns);
             ESP_LOGI(TAG, "set dns to:" IPSTR, IP2STR(&(dns.ip.u_addr.ip4)));
         }
+#if CONFIG_USB_LAN_ENABLE
+        /* Keep the USB LAN DHCP server in sync with the AP DNS setting. */
+        if (esp_netif_get_dns_info(wifiAP, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK) {
+            char usb_dns[16];
+            esp_ip4addr_ntoa(&dns.ip.u_addr.ip4, usb_dns, sizeof(usb_dns));
+            usb_lan_set_dns(usb_dns);
+        }
+#endif
 
         // esp_netif just (re)set netif_default to the uplink on this GOT_IP. If
         // the VPN is up in route-all mode, restore the tunnel as the default
@@ -1694,6 +1713,13 @@ void app_main(void)
             ESP_LOGI(TAG, "NAT is disabled (routed mode)");
         }
     }
+
+#if CONFIG_USB_LAN_ENABLE
+    /* USB Ethernet LAN port (ESP32-S2): downstream wired LAN on the USB OTG port. */
+    if (usb_lan_init(effective_ap_dns(), ap_nat_enabled) != ESP_OK) {
+        ESP_LOGE(TAG, "USB LAN initialization failed");
+    }
+#endif
 
     char* web_disabled = NULL;
     get_config_param_str("web_disabled", &web_disabled);

@@ -1,0 +1,64 @@
+# ESP32-S2 target overrides
+#
+# ESP32-S2: single-core Xtensa LX7 @ 240 MHz, 320 KB SRAM, 4 MB flash,
+# WiFi 2.4 GHz only, one USB OTG full-speed port (GPIO19/20).
+
+# --- Console on UART0 ---
+# The single USB OTG port is used by the USB LAN gadget (TinyUSB), so it can
+# no longer serve as the USB serial console. Console moves to UART0
+# (GPIO43 TX / GPIO44 RX, 115200 8N1). Flashing still works through the ROM
+# USB download mode or UART0.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200
+# CONFIG_ESP_CONSOLE_USB_CDC is not set
+
+# --- USB Ethernet LAN port (TinyUSB CDC-NCM) ---
+# Linux (cdc_ncm), Windows 10+ and macOS 10.15+ have built-in CDC-NCM
+# drivers, so the port enumerates as a standard USB Ethernet adapter.
+# (esp_tinyusb 3.0.1's ECM/RNDIS mode is incomplete: its default descriptors
+# lack the network interface and tinyusb_net.c is only built for NCM.)
+CONFIG_USB_LAN_ENABLE=y
+CONFIG_USB_LAN_IP="192.168.5.1"
+CONFIG_USB_LAN_NETMASK="255.255.255.0"
+CONFIG_TINYUSB_NET_MODE_NCM=y
+# CONFIG_TINYUSB_NET_MODE_NONE is not set
+# CONFIG_TINYUSB_CDC_ENABLED is not set
+CONFIG_TINYUSB_DESC_MANUFACTURER_STRING="ESP32 NAT Router"
+CONFIG_TINYUSB_DESC_PRODUCT_STRING="ESP32-S2 USB LAN"
+# NCM NTB buffers are static DRAM: shrink from 3 x 3200 to 2 x 2048 bytes
+# per direction (~11 KB saved; 2048 is the minimum Linux accepts).
+CONFIG_TINYUSB_NCM_OUT_NTB_BUFFS_COUNT=2
+CONFIG_TINYUSB_NCM_IN_NTB_BUFFS_COUNT=2
+CONFIG_TINYUSB_NCM_OUT_NTB_BUFF_MAX_SIZE=2048
+CONFIG_TINYUSB_NCM_IN_NTB_BUFF_MAX_SIZE=2048
+
+# --- RAM / flash budget trims (ESP32-S2 has only 320 KB SRAM) ---
+# Disable optional features not needed on this board.
+# CONFIG_MQTT_HOMEASSISTANT is not set
+# CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT is not set
+
+# Smaller WiFi buffer pools (defaults 48/48/10/32/32 are sized for dual-core
+# ESP32/S3; on S2 they starve the heap).
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=24
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=24
+CONFIG_ESP_WIFI_MGMT_SBUF_NUM=16
+CONFIG_ESP_WIFI_TX_BA_WIN=16
+
+# AP supports 5 clients on S2; keep DHCP table small.
+CONFIG_LWIP_DHCPS_MAX_STATION_NUM=8
+
+# Info-level logging costs stack/CPU in event handlers; WARN keeps headroom.
+# Use the `log_level` console command to raise it at runtime when debugging.
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_LOG_DEFAULT_LEVEL=2
+
+# Keep INFO strings compiled in so `log_level info` works at runtime for
+# diagnostics, while the default level stays WARN.
+# CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT is not set
+CONFIG_LOG_MAXIMUM_LEVEL_INFO=y
+
+# IPv4-only NAT router: disable lwIP IPv6 and mDNS DNS queries to save
+# flash and RAM (IPv6 is not routed anyway).
+# CONFIG_LWIP_IPV6 is not set
+# CONFIG_LWIP_DNS_SUPPORT_MDNS_QUERIES is not set

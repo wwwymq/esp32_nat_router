@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ESP-IDF (5.5.x) firmware that turns an ESP32 into a WiFi NAT router: AP interface downstream, WiFi STA or Ethernet (LAN8720) upstream, optional WireGuard uplink. Configured via web UI, serial console, remote TCP console, and an MCP bridge. User docs live in the GitHub wiki; a local copy is in `wiki/` (untracked here, published separately).
 
-This tree is a customized build for the **ESP32-C3 (SuperMini)**: the Web UI is in Chinese and responsive, and the C3 target has been trimmed to fit its small RAM/flash budget (see "ESP32-C3 customizations" below).
+This tree is a customized build for the **ESP32-C3 (SuperMini)** and **ESP32-S2 (USB LAN)** targets: the Web UI is in Chinese and responsive, the C3 target is trimmed to fit its small RAM/flash budget, and the S2 target adds a TinyUSB CDC-NCM USB Ethernet LAN port (see "ESP32-C3 customizations" and "ESP32-S2 USB LAN" below).
 
 ## Build
 
@@ -20,10 +20,10 @@ idf.py flash monitor
 idf.py -B build_eth -D SDKCONFIG=sdkconfig.eth \
   -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.eth_common;sdkconfig.defaults.wt32_eth01" build
 
-./build_all_targets.sh             # all 7 variants, clean builds, copies to firmware_*/
+./build_all_targets.sh             # all 8 variants, clean builds, copies to firmware_*/
 ```
 
-- Variants: `esp32`, `esp32s3`, `esp32c3`, `esp32c5`, `esp32c6` (WiFi uplink) and `wt32_eth01`, `esp32_poe_iso` (Ethernet uplink, chip esp32). Each has its own `build_<x>/` dir and `sdkconfig.<x>` file; the mapping is in `build_all_targets.sh`.
+- Variants: `esp32`, `esp32s2`, `esp32s3`, `esp32c3`, `esp32c5`, `esp32c6` (WiFi uplink) and `wt32_eth01`, `esp32_poe_iso` (Ethernet uplink, chip esp32). Each has its own `build_<x>/` dir and `sdkconfig.<x>` file; the mapping is in `build_all_targets.sh`.
 - `sdkconfig*` (except `sdkconfig.defaults*`) and `build*/` are gitignored — change defaults in `sdkconfig.defaults*`, not in generated sdkconfig files.
 - No test suite; verification is building the affected targets and testing on hardware.
 - **Flash budget:** the app must fit `ota_0` (1536 KiB, `partitions_example.csv`). C3/C5 are close to the limit; the build script warns above 95%. Check `idf.py size-components` when adding code.
@@ -38,6 +38,7 @@ idf.py -B build_eth -D SDKCONFIG=sdkconfig.eth \
 - `main/esp32_nat_router.c` — `app_main`, NVS/console init, WiFi/ETH init and event handlers, STA reconnect logic, LED status thread, antenna switch.
 - `main/netif_hooks.c` — **the packet hot path.** Wraps lwIP `netif->input`/`linkoutput` of the uplink and AP netifs for byte counting, per-client stats, ACL, TTL rewrite, MSS clamping, Path MTU (ICMP Frag Needed), VPN kill switch. Keep it fast: `IRAM_ATTR`, no logging/allocation per packet, compiled `-O2` while the rest of `main` is `-Os` (see `main/CMakeLists.txt`).
 - `main/portmap.c`, `dhcp_manager.c` (DHCP reservations), `vpn_manager.c` (WireGuard via the `esp_wireguard` managed component). The WS2812 LED strip support (`led_strip_status.c`) has been removed; only the single GPIO status LED remains.
+- `main/usb_lan.c` (+ `include/usb_lan.h`) — **ESP32-S2 only** (`CONFIG_USB_LAN_ENABLE`): TinyUSB CDC-NCM USB Ethernet gadget exposed as a downstream lwIP netif (`USB_LAN`, default 192.168.5.1/24, DHCP server, NAPT). Uses the `espressif/esp_tinyusb` 3.0.1 managed component, pulled in only when `target == esp32s2` (see `main/idf_component.yml`).
 - `components/`:
   - `cmd_router` — almost all console commands, plus the NVS accessors `get/set_config_param_{str,int,blob}` (declared in `include/wifi_config.h`).
   - `cmd_system` — system commands (heap, tasks, restart, …).
@@ -57,6 +58,14 @@ idf.py -B build_eth -D SDKCONFIG=sdkconfig.eth \
 - **Web UI**: all 7 pages are localized to Chinese and responsive. Keep the shared helpers: page headers use `.page-header`/`.page-title`, forms use `<table class='form-table'>` (stacked at ≤640 px), data tables are wrapped in `<div class='table-wrap'>` for horizontal scrolling, and every page must include `PAGE_COMMON_CSS` (or `PAGE_COMMON_CSS_FMT` inside printf templates) before `</style>`.
 - **STA connect**: on every target (including C3) the STA does a directed scan for the configured SSID and pins the strongest BSSID/channel, falling back to a normal connect (and clearing `bssid_set`) if the scan finds nothing. Scan results in the Web `/scan` page and the `scan` console command are sorted by RSSI descending.
 - **Power**: the SuperMini board's blue LED is on GPIO8, active-low (`set_led_gpio 8`, `set_led_lowactive true`). Brownout resets on this board are almost always caused by an under-powered USB hub, not firmware.
+
+### ESP32-S2 USB LAN
+
+- **USB gadget** (`sdkconfig.defaults.esp32s2`): `CONFIG_TINYUSB_NET_MODE_NCM=y`, `CONFIG_TINYUSB_CDC_ENABLED` off, NCM NTB buffers shrunk to 2×2048 bytes per direction (default 3×3200) because S2 has only 320 KB SRAM and the static buffers overflow DIRAM at link time otherwise. Console moves to UART0 (`CONFIG_ESP_CONSOLE_UART_DEFAULT=y`, GPIO43/44 115200) since the USB OTG port is taken by the NIC.
+- **Netif**: custom esp_netif (`if_key="USB_LAN"`, `route_prio=5` so it never becomes the default uplink) built on `ethernetif_init`/`ethernetif_input`; `usb_lan_init()` creates it, sets MAC/DHCP DNS, initializes `tinyusb_net` + driver, calls `esp_netif_action_start()` and enables `ip_napt_enable(usb_ip, 1)` when NAT is on. lwIP NAPT is per *input* netif, so enabling it on the USB netif's own IP is what NATs USB clients to the uplink; it can coexist with the AP netif's NAPT.
+- **Runtime**: RX callback copies into a malloc'd buffer and calls `esp_netif_receive()`; TX uses `tinyusb_net_send_sync()` with a 20 ms timeout. DNS is re-synced from the AP DNS setting on STA/ETH GOT_IP via `usb_lan_set_dns()`.
+- **esp_tinyusb 3.0.1 caveat**: only the **NCM** path is complete. ECM/RNDIS mode in 3.0.1 is broken (default USB descriptors omit the network interface, `tinyusb_net.c` is only compiled for NCM, and the MAC string ID is NCM-only) — do not switch `CONFIG_TINYUSB_NET_MODE_*` back to ECM/RNDIS without upgrading/patching the component.
+- **Memory**: S2 links with ~97.6% of DIRAM used by static data/IRAM; runtime heap comes from the DRAM-only region (~140 KB). Check `idf.py size` after adding static buffers.
 
 ### Configuration storage
 - All settings live in NVS namespace `esp32_nat` (`PARAM_NAMESPACE`). Keys are ≤15 chars.
