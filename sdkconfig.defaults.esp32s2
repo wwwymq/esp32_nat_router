@@ -1,4 +1,5 @@
 # ESP32-S2 target overrides
+CONFIG_IDF_TARGET="esp32s2"
 #
 # ESP32-S2: single-core Xtensa LX7 @ 240 MHz, 320 KB SRAM, 4 MB flash,
 # WiFi 2.4 GHz only, one USB OTG full-speed port (GPIO19/20).

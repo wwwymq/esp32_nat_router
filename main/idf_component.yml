@@ -1,6 +1,4 @@
 dependencies:
-  esp_wireguard:
-    git: https://github.com/martin-ger/esp_wireguard_idf_5.5.x.git
   espressif/esp_tinyusb:
     version: "3.0.1"
     rules:
