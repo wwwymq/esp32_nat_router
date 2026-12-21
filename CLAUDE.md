@@ -30,6 +30,7 @@ idf.py -B build_eth -D SDKCONFIG=sdkconfig.eth \
 
 - Version is `PROJECT_VER` in the top-level `CMakeLists.txt`; also bump `version` in `manifest_*.json` (web installer).
 - `firmware_*/` hold committed release binaries produced by `build_all_targets.sh`. Don't touch them in normal code commits; they're regenerated in separate "firmware build" commits.
+- This fork also publishes `firmware_esp32s2/` for the ESP32-S2 USB LAN variant. It is currently a release-only artifact; the S2 USB LAN source port is not yet part of upstream `master` or `build_all_targets.sh`.
 
 ## Architecture
 
