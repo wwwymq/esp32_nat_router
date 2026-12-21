@@ -55,11 +55,15 @@
 #include "mbedtls/md.h"
 #include "mbedtls/base64.h"
 
+static bool usb_lan_net_matches(uint32_t int_ip)
+{
 #if CONFIG_USB_LAN_ENABLE
-#define USB_LAN_NET_PREFIX (esp_ip4addr_aton(CONFIG_USB_LAN_IP) & 0x00FFFFFF)
+    return (int_ip & 0x00FFFFFF) == (esp_ip4addr_aton(CONFIG_USB_LAN_IP) & 0x00FFFFFF);
 #else
-#define USB_LAN_NET_PREFIX 0xFFFFFFFFu
+    (void)int_ip;
+    return false;
 #endif
+}
 
 static const char *TAG = "HTTPServer";
 
@@ -2646,7 +2650,7 @@ static esp_err_t mappings_get_handler(httpd_req_t *req)
                         if (int_ip == IPADDR_NONE) {
                             err_msg = "IP 地址或设备名称无效";
                         } else if ((int_ip & 0x00FFFFFF) != (my_ap_ip & 0x00FFFFFF) &&
-                                   (int_ip & 0x00FFFFFF) != USB_LAN_NET_PREFIX) {
+                                   !usb_lan_net_matches(int_ip)) {
                             esp_ip4_addr_t ap_addr;
                             ap_addr.addr = my_ap_ip;
                             ESP_LOGW(TAG, "Internal IP not in AP/USB LAN network (" IPSTR "/24)", IP2STR(&ap_addr));
