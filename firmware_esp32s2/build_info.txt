@@ -1,0 +1,12 @@
+ESP32 NAT Router Build Information
+=================================
+Target: ESP32-S2 USB LAN (esp32s2)
+Build Time: 2026-12-21 15:43:44
+ESP-IDF: v5.5.1
+Source Baseline: esp32s2-usb-lan@aadb72c + USB LAN port-map fix
+Binary Files: 4
+Build Directory: build_esp32s2
+Flash Size: 4MB
+Flash Mode: dio
+Flash Frequency: 80MHz
+App SHA256: 8a53c876a2f0feceb51bedc797d56810b1127e34e7a592c17720c4937d5ee8ed

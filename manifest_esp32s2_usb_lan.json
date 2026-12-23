@@ -1,0 +1,16 @@
+{
+  "name": "ESP32 NAT Router - ESP32-S2 USB LAN",
+  "version": "2.5.0-s2-usb-lan",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S2",
+      "parts": [
+        { "path": "firmware_esp32s2/bootloader.bin", "offset": 4096 },
+        { "path": "firmware_esp32s2/partition-table.bin", "offset": 32768 },
+        { "path": "firmware_esp32s2/ota_data_initial.bin", "offset": 61440 },
+        { "path": "firmware_esp32s2/esp32_nat_router.bin", "offset": 131072 }
+      ]
+    }
+  ]
+}
