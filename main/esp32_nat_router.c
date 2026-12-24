@@ -104,10 +104,9 @@ char wifi_country_code[3] = "01";
 // AP auth mode (0 = WPA2/WPA3, 1 = WPA2 only, 2 = WPA3 only)
 uint8_t ap_authmode = 0;
 
-#if CONFIG_ETH_UPLINK
-// AP WiFi channel (0 = auto, 1-13 = fixed channel; ETH_UPLINK only)
+// AP WiFi channel (0 = auto, 1-13 = fixed channel; also pins the STA to the
+// same channel in APSTA mode so it can hear the uplink AP's strongest BSSID)
 uint8_t ap_channel = 0;
-#endif
 
 #if !CONFIG_ETH_UPLINK
 // WPA2-Enterprise settings
@@ -1093,7 +1092,10 @@ void wifi_init(const uint8_t* mac, const char* ssid, const char* ent_username, c
     wifi_config_t wifi_config = { 0 };
         wifi_config_t ap_config = {
         .ap = {
-            .channel = 0,
+            /* 0 = auto.  A fixed channel (set_ap_channel) also pins the STA
+             * to the same channel in APSTA mode, so pin it to the uplink
+             * AP's channel to hear its strongest BSSID. */
+            .channel = ap_channel,
             .authmode = get_ap_authmode(),
             .ssid_hidden = ap_ssid_hidden,
             .max_connection = AP_MAX_CONNECTIONS,
@@ -1526,7 +1528,6 @@ void app_main(void)
         ESP_LOGI(TAG, "AP auth mode: %s", ap_authmode == 1 ? "WPA2" : "WPA3");
     }
 
-#if CONFIG_ETH_UPLINK
     // Load AP channel setting from NVS (default 0 = auto)
     int channel_setting = 0;
     if (get_config_param_int("ap_channel", &channel_setting) == ESP_OK) {
@@ -1535,7 +1536,6 @@ void app_main(void)
     if (ap_channel > 0) {
         ESP_LOGI(TAG, "AP WiFi channel: %d", ap_channel);
     }
-#endif
 
     // Load WiFi country code from NVS (default "01" = world-safe)
     char *saved_cc = NULL;
