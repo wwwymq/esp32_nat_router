@@ -75,9 +75,7 @@ static void register_set_ap_hidden(void);
 static void register_set_ap_known_only(void);
 static void register_set_ap_auth(void);
 static void register_ap(void);
-#if CONFIG_ETH_UPLINK
 static void register_set_ap_channel(void);
-#endif
 static void register_set_ap_dns(void);
 static void register_show(void);
 static void register_portmap(void);
@@ -446,9 +444,7 @@ void register_router(void)
     register_set_ap_known_only();
     register_set_ap_auth();
     register_ap();
-#if CONFIG_ETH_UPLINK
     register_set_ap_channel();
-#endif
     register_set_hostname();
 #if WIFI_HAS_5GHZ
     register_set_sta_band();
@@ -2806,8 +2802,7 @@ static void register_set_ap_auth(void)
     ESP_ERROR_CHECK( esp_console_cmd_register(&cmd) );
 }
 
-#if CONFIG_ETH_UPLINK
-/* 'set_ap_channel' command - set AP WiFi channel (ETH_UPLINK only) */
+/* 'set_ap_channel' command - set AP WiFi channel (0 = auto, 1-13 = fixed) */
 static int set_ap_channel_cmd(int argc, char **argv)
 {
     if (argc < 2) {
@@ -2850,7 +2845,6 @@ static void register_set_ap_channel(void)
     };
     ESP_ERROR_CHECK( esp_console_cmd_register(&cmd) );
 }
-#endif
 
 /* 'ap' command - enable/disable AP interface dynamically */
 static int ap_cmd(int argc, char **argv)

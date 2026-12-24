@@ -60,10 +60,8 @@ extern uint8_t ap_known_only;
 // AP auth mode (0 = WPA2/WPA3, 1 = WPA2 only, 2 = WPA3 only)
 extern uint8_t ap_authmode;
 
-#if CONFIG_ETH_UPLINK
-// AP WiFi channel (0 = auto, 1-13 = fixed channel; ETH_UPLINK only)
+// AP WiFi channel (0 = auto, 1-13 = fixed channel)
 extern uint8_t ap_channel;
-#endif
 
 #if !CONFIG_ETH_UPLINK
 // WPA2-Enterprise settings

@@ -1,12 +1,15 @@
 ESP32 NAT Router Build Information
 =================================
-Target: ESP32-S2 USB LAN (esp32s2)
-Build Time: 2026-12-21 15:43:44
-ESP-IDF: v5.5.1
-Source Baseline: esp32s2-usb-lan@aadb72c + USB LAN port-map fix
+Target: ESP32-S2 (esp32s2, USB LAN)
+Branch: esp32s2-usb-lan
+Build Time: 2026-12-24 15:48:00
+IDF Version: v5.5.1
 Binary Files: 4
-Build Directory: build_esp32s2
-Flash Size: 4MB
-Flash Mode: dio
-Flash Frequency: 80MHz
-App SHA256: 8a53c876a2f0feceb51bedc797d56810b1127e34e7a592c17720c4937d5ee8ed
+Flash Layout (S2):
+  bootloader.bin      @ 0x1000
+  partition-table.bin @ 0x8000
+  ota_data_initial.bin @ 0xf000
+  esp32_nat_router.bin @ 0x20000
+SHA256 (app): 36161229cf455e2a53c655aed0eb4249e3bb091962f64ff71560872269797538
+Notes: syncs C3 fixes - APSTA fixed AP channel (set_ap_channel) + Best-BSSID scan
+retries after disconnecting STA (fixes "STA is connecting, scan are not allowed")

@@ -108,10 +108,8 @@ char wifi_country_code[3] = "01";
 // AP auth mode (0 = WPA2/WPA3, 1 = WPA2 only, 2 = WPA3 only)
 uint8_t ap_authmode = 0;
 
-#if CONFIG_ETH_UPLINK
-// AP WiFi channel (0 = auto, 1-13 = fixed channel; ETH_UPLINK only)
+// AP WiFi channel (0 = auto, 1-13 = fixed channel)
 uint8_t ap_channel = 0;
-#endif
 
 #if !CONFIG_ETH_UPLINK
 // WPA2-Enterprise settings
@@ -601,6 +599,17 @@ static void wifi_connect_best_bssid(void)
         return;
     }
 
+    /* esp_wifi_scan_start is rejected while the STA is (or was just)
+     * connecting ("STA is connecting, scan are not allowed"), which used to
+     * make the Best-BSSID selection fail on every boot/reconnect and fall
+     * back to the driver's unreliable choice.  Make sure the STA is fully
+     * disconnected before scanning.  Raising wifi_scan_active suppresses
+     * the auto-reconnect that the STA_DISCONNECTED event handler would
+     * otherwise schedule for our own disconnect below. */
+    wifi_scan_active = true;
+    esp_wifi_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(200));
+
     /* Targeted scan for our SSID only */
     wifi_scan_config_t scan_cfg = {
         .ssid = (uint8_t *)ssid,
@@ -611,6 +620,18 @@ static void wifi_connect_best_bssid(void)
     };
 
     esp_err_t err = esp_wifi_scan_start(&scan_cfg, true);  /* blocking */
+    /* A blocking scan still fires WIFI_EVENT_SCAN_DONE, which clears the
+     * flag; clear it again defensively for the failure paths. */
+    wifi_scan_active = false;
+    if (err != ESP_OK) {
+        /* One retry after a longer settle: the disconnect event may still
+         * be in flight on the first pass. */
+        wifi_scan_active = true;
+        esp_wifi_disconnect();
+        vTaskDelay(pdMS_TO_TICKS(500));
+        err = esp_wifi_scan_start(&scan_cfg, true);
+        wifi_scan_active = false;
+    }
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Best-BSSID scan failed (%s), falling back", esp_err_to_name(err));
         sta_connect_any_bssid();
@@ -708,6 +729,10 @@ static inline void sta_connect(void)
 
 static void sta_reconnect_timer_cb(void* arg)
 {
+    if (wifi_scan_active) {
+        ESP_LOGI(TAG, "reconnect skipped - Best-BSSID scan in progress");
+        return;
+    }
     ESP_LOGI(TAG, "reconnect backoff expired (%"PRIu32" ms), attempting STA connect", sta_reconnect_delay_ms);
     sta_connect();
     /* Double the delay for next time, capped at max */
@@ -1132,7 +1157,10 @@ void wifi_init(const uint8_t* mac, const char* ssid, const char* ent_username, c
     wifi_config_t wifi_config = { 0 };
         wifi_config_t ap_config = {
         .ap = {
-            .channel = 0,
+            /* 0 = auto.  A fixed channel (set_ap_channel) also pins the STA
+             * to the same channel in APSTA mode, so pin it to the uplink's
+             * strongest BSSID channel instead of letting the driver pick. */
+            .channel = ap_channel,
             .authmode = get_ap_authmode(),
             .ssid_hidden = ap_ssid_hidden,
             .max_connection = AP_MAX_CONNECTIONS,
@@ -1565,7 +1593,6 @@ void app_main(void)
         ESP_LOGI(TAG, "AP auth mode: %s", ap_authmode == 1 ? "WPA2" : "WPA3");
     }
 
-#if CONFIG_ETH_UPLINK
     // Load AP channel setting from NVS (default 0 = auto)
     int channel_setting = 0;
     if (get_config_param_int("ap_channel", &channel_setting) == ESP_OK) {
@@ -1574,7 +1601,6 @@ void app_main(void)
     if (ap_channel > 0) {
         ESP_LOGI(TAG, "AP WiFi channel: %d", ap_channel);
     }
-#endif
 
     // Load WiFi country code from NVS (default "01" = world-safe)
     char *saved_cc = NULL;
