@@ -1,7 +1,14 @@
 ESP32 NAT Router Build Information
 =================================
 Target: ESP32-C3 (esp32c3)
-Build Time: 2026-12-13 13:37:31
-Git Hash: c5a59a1
+Branch: esp32c3-cn-lite
+Git Hash: d567eb4
+Build Time: 2026-12-24 14:03:00
+IDF Version: v5.5.1
 Binary Files: 4
-Build Directory: build_esp32c3
+Build Directory: build_c3_lite
+Flash Layout:/n  bootloader.bin      @ 0x0
+  partition-table.bin @ 0x8000
+  ota_data_initial.bin @ 0xf000
+  esp32_nat_router.bin @ 0x20000
+SHA256 (app): 33b1c3a45edc2345043016e28195291cce2f423dbf49107df2883ad834344e83
