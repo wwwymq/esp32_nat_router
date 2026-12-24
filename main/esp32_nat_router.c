@@ -577,6 +577,17 @@ static void wifi_connect_best_bssid(void)
         return;
     }
 
+    /* esp_wifi_scan_start is rejected while the STA is (or was just)
+     * connecting ("STA is connecting, scan are not allowed"), which used to
+     * make the Best-BSSID selection fail on every boot/reconnect and fall
+     * back to the driver's unreliable choice.  Make sure the STA is fully
+     * disconnected before scanning.  Raising wifi_scan_active suppresses
+     * the auto-reconnect that the STA_DISCONNECTED event handler would
+     * otherwise schedule for our own disconnect below. */
+    wifi_scan_active = true;
+    esp_wifi_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(200));
+
     /* Targeted scan for our SSID only */
     wifi_scan_config_t scan_cfg = {
         .ssid = (uint8_t *)ssid,
@@ -587,6 +598,18 @@ static void wifi_connect_best_bssid(void)
     };
 
     esp_err_t err = esp_wifi_scan_start(&scan_cfg, true);  /* blocking */
+    /* A blocking scan still fires WIFI_EVENT_SCAN_DONE, which clears the
+     * flag; clear it again defensively for the failure paths. */
+    wifi_scan_active = false;
+    if (err != ESP_OK) {
+        /* One retry after a longer settle: the disconnect event may still
+         * be in flight on the first pass. */
+        wifi_scan_active = true;
+        esp_wifi_disconnect();
+        vTaskDelay(pdMS_TO_TICKS(500));
+        err = esp_wifi_scan_start(&scan_cfg, true);
+        wifi_scan_active = false;
+    }
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Best-BSSID scan failed (%s), falling back", esp_err_to_name(err));
         sta_connect_any_bssid();
@@ -676,6 +699,10 @@ static inline void sta_connect(void)
 
 static void sta_reconnect_timer_cb(void* arg)
 {
+    if (wifi_scan_active) {
+        ESP_LOGI(TAG, "reconnect skipped - Best-BSSID scan in progress");
+        return;
+    }
     ESP_LOGI(TAG, "reconnect backoff expired (%"PRIu32" ms), attempting STA connect", sta_reconnect_delay_ms);
     sta_connect();
     /* Double the delay for next time, capped at max */
